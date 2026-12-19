@@ -8,7 +8,7 @@ No npm dependencies or backend are needed. From the repository root:
 ```sh
 python3 -m http.server 8000
 ```
-Open http://localhost:8000 for the homepage or http://localhost:8000/app/ for the POS. The service worker requires HTTPS or localhost. For use on a phone or tablet, serve the project over HTTPS, open /app/, wait for **Offline ready**, and use the supported browser's Install app / Add to Home Screen option. After the first successful cache setup, the app shell and saved records are available without internet. A private repo does not automatically provide a live HTTPS deployment.
+Open http://localhost:8000 for the homepage or http://localhost:8000/app/ for the POS. The service worker requires HTTPS or localhost. For use on a phone or tablet, serve the project over HTTPS, open /app/, wait for **Offline ready**, and use the supported browser's Install app / Add to Home Screen option. After the first successful cache setup, the app shell and saved records are available without internet. The repository is published on GitHub Pages at https://nagazta.github.io/sukli-pos/ (app: https://nagazta.github.io/sukli-pos/app/).
 
 ## Implemented features
 
