@@ -10,7 +10,11 @@
 <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-<div class="shell">
+<main id="auth-screen" class="auth-screen" hidden>
+<div class="auth-brand"><span class="logo">s.</span><span>sukli.</span><span id="auth-connection" class="connection">Local workspace</span></div>
+<section class="auth-panel" id="auth-panel" aria-label="Local account"></section>
+</main>
+<div class="shell" id="workspace">
 <aside class="sidebar">
 <a class="brand" href="./"><span class="logo">s.</span><span>sukli<small>POS</small></span></a>
 <nav id="navigation" aria-label="Workspace navigation"></nav>
@@ -18,6 +22,7 @@
 </aside>
 <main class="main">
 <header class="topbar"><div><h1 id="page-title">Dashboard</h1></div><div class="header-right"><span id="connection" class="connection">Local workspace</span><span class="date" id="today"></span></div></header>
+<div id="session-bar" class="session-bar" hidden></div>
 <div id="notice" role="status" aria-live="polite"></div>
 <div id="progress" class="progress" role="status" aria-live="polite" hidden><span class="spinner" aria-hidden="true"></span><span></span></div>
 <div id="content" aria-busy="true"><div class="loading-skeleton" role="status" aria-label="Opening your workspace"><p class="loading-label">Opening your workspace…</p><div class="skeleton-cards" aria-hidden="true"><div></div><div></div><div></div><div></div></div><div class="skeleton-panels" aria-hidden="true"><div></div><div></div></div><div class="skeleton-table" aria-hidden="true"><div></div><div></div><div></div></div></div></div>
