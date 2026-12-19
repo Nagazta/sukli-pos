@@ -19,7 +19,8 @@
 <main class="main">
 <header class="topbar"><div><h1 id="page-title">Dashboard</h1></div><div class="header-right"><span id="connection" class="connection">Local workspace</span><span class="date" id="today"></span></div></header>
 <div id="notice" role="status" aria-live="polite"></div>
-<div id="content" aria-busy="true"><p>Opening your workspace…</p></div>
+<div id="progress" class="progress" role="status" aria-live="polite" hidden><span class="spinner" aria-hidden="true"></span><span></span></div>
+<div id="content" aria-busy="true"><div class="loading-skeleton" role="status" aria-label="Opening your workspace"><p class="loading-label">Opening your workspace…</p><div class="skeleton-cards" aria-hidden="true"><div></div><div></div><div></div><div></div></div><div class="skeleton-panels" aria-hidden="true"><div></div><div></div></div><div class="skeleton-table" aria-hidden="true"><div></div><div></div><div></div></div></div></div>
 </main>
 </div>
 <dialog id="dialog"><form id="dialog-form"><div class="dialog-head"><h2 id="dialog-title"></h2><button type="button" class="icon-button" data-action="close-dialog" aria-label="Close dialog">×</button></div><div id="dialog-fields"></div><p class="form-error" id="form-error" role="alert"></p><div class="dialog-actions"><button type="button" class="button secondary" data-action="close-dialog">Cancel</button><button type="submit" class="button primary" id="dialog-submit">Save</button></div></form></dialog>

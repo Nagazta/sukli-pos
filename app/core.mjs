@@ -31,6 +31,21 @@ export function getItem(state,id) {
   if (!item) fail('Item not found.');
   return item;
 }
+// Legacy records (without the flag) continue tracking stock, preserving their balances.
+export const tracksStock = item => item?.trackStock !== false;
+export function validateImage(value) {
+  if (value === '' || value == null) return '';
+  if (typeof value !== 'string' || value.length > 1_000_000 ||
+      !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value))
+    fail('Invalid product photo. Choose a JPG, PNG or WebP image.');
+  return value;
+}
+export function productImage(item, cls='item-photo') {
+  const photo=item?.image;
+  if(!photo)return '';
+  try {validateImage(photo);} catch{return '';}
+  return '<img class="'+escapeHTML(cls)+'" src="'+escapeHTML(photo)+'" alt="" loading="lazy" decoding="async">';
+}
 export function saveItem(state, input, now=new Date().toISOString(), id=crypto.randomUUID()) {
   const existing=input.id ? getItem(state,input.id) : null;
   if (existing?.archived) fail('Restore this item before editing.');
@@ -39,7 +54,10 @@ export function saveItem(state, input, now=new Date().toISOString(), id=crypto.r
   const category=cleanText(input.category,'Category',50);
   const price=parsePrice(input.price);
   if (sku && state.items.some(i=>i.id!==existing?.id && i.sku.toLowerCase()===sku.toLowerCase())) fail('That SKU already exists, including archived items.');
-  const item={ id:existing?.id??id, name, sku, category, price, stock:existing?.stock??0,
+  if(input.trackStock !== undefined && typeof input.trackStock !== 'boolean') fail('Choose whether to track stock.');
+  const trackStock=input.trackStock??tracksStock(existing);
+  const image=validateImage(input.image===undefined?existing?.image:input.image);
+  const item={ id:existing?.id??id, trackStock, image, name, sku, category, price, stock:existing?.stock??0,
     lowStock:existing?.lowStock??5, archived:false, createdAt:existing?.createdAt??now, updatedAt:now };
   if (existing) Object.assign(existing,item); else state.items.push(item);
   return item;
