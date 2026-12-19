@@ -555,3 +555,36 @@ dialog { max-height: calc(100dvh - 28px); overflow: auto; }
 .confirmation-allocation span { overflow-wrap: anywhere; }
 .confirmation-allocation b { white-space: nowrap; color: var(--ink); }
 .offer-help { overflow-wrap: anywhere; }
+
+/* Phase 12: separate promotion and discount controls, order audit and pagination. */
+.offer-section { display: grid; gap: 8px; min-width: 0; }
+.offer-section + .offer-section { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 3px; }
+.price-adjustments > div:not(:first-child) { color: var(--accent-dark); }
+.sales-row-actions { flex-wrap: nowrap; gap: 6px; }
+.sales-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-top: 1px solid var(--line); }
+.pagination-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; }
+.pagination-controls select { width: auto; min-height: 40px; padding: 7px 10px; }
+.pagination-controls span { white-space: nowrap; font-variant-numeric: tabular-nums; }
+@media(max-width:580px) {
+  .sales-pagination { align-items: flex-start; padding: 12px; }
+  .pagination-controls { width: 100%; gap: 7px; }
+  .pagination-controls .button { padding-inline: 9px; flex: 1; }
+}
+.sales-table { min-width: 940px; }
+.sales-date { min-width: 140px; }
+@media(max-width:1000px) {
+  .sales-table-wrap { overflow: visible; }
+  .sales-table,.sales-table tbody { display: block; width: 100%; min-width: 0; }
+  .sales-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .sales-table tr { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px 14px; padding: 15px; border-bottom: 1px solid var(--line); }
+  .sales-table tr:last-child { border-bottom: 0; }
+  .sales-table td { display: block; border: 0; min-width: 0; padding: 0; overflow-wrap: anywhere; }
+  .sales-table td[data-label]::before { content: attr(data-label); display: block; font: 700 11px/1.35 "Courier New",monospace; color: var(--muted); margin-bottom: 4px; text-transform: uppercase; }
+  .sales-table .sales-order-number { grid-column: 1; grid-row: 1; align-self: center; font-size: 18px; }
+  .sales-table .sales-status { grid-column: 2; grid-row: 1; justify-self: end; }
+  .sales-table .sales-date { grid-column: 1; grid-row: 2; }
+  .sales-table .sale-cashier { grid-column: 2; grid-row: 2; }
+  .sales-table .sales-actions-cell { grid-column: 1/-1; }
+  .sales-table .sales-row-actions .button { flex: 1; min-height: 44px; }
+  .sales-table td[data-label=Total] { grid-column: 1/-1; font-size: 19px; font-weight: 700; padding-top: 8px; border-top: 1px dashed var(--line); }
+}

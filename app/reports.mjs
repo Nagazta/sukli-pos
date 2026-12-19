@@ -5,7 +5,19 @@ export function filterSales(sales,start='',end='',cashier='all'){
   if(start&&end&&start>end)throw new Error('Start date must be before or equal to end date.');
   return sales.filter(s=>(!start||s.day>=start)&&(!end||s.day<=end)&&(cashier==='all'||(cashier==='unassigned'?!s.cashierId:s.cashierId===cashier)));
 }
-export function summarize(sales){return{gross:sales.reduce((n,s)=>n+s.total,0),orders:sales.length,units:sales.reduce((n,s)=>n+s.lines.reduce((x,l)=>x+l.quantity,0),0)};}
+export const completedSales=sales=>sales.filter(s=>!s.voidedAt);
+export function summarize(sales){const valid=completedSales(sales);return{gross:valid.reduce((n,s)=>n+s.total,0),orders:valid.length,units:valid.reduce((n,s)=>n+s.lines.reduce((x,l)=>x+l.quantity,0),0)};}
+export function paginateSales(sales,page=1,size=10){
+  if(![10,20,50].includes(size))throw new Error('Invalid sales page size.');
+  const total=sales.length,pages=Math.max(1,Math.ceil(total/size)),current=Math.min(pages,Math.max(1,Number.isInteger(page)?page:1)),offset=(current-1)*size;
+  return {rows:[...sales].reverse().slice(offset,offset+size),page:current,pages,total,from:total?offset+1:0,to:Math.min(offset+size,total)};
+}
+const offerOf=(s,type)=>s.offers?.[type]??(s.offer?.type===type?s.offer:null);
+export const offerLabel=s=>[offerOf(s,'promo')?.name,offerOf(s,'discount')?.name].filter(Boolean).join(' + ');
+const offerKind=s=>[offerOf(s,'promo')?'promo':'',offerOf(s,'discount')?'discount':''].filter(Boolean).join('+');
+const voidColumns=['status','voided_at','voided_by','void_reason','approved_by'];
+const voidCells=s=>[s.voidedAt?'voided':'completed',s.voidedAt||'',s.voidedByName||'',s.voidReason||'',s.approvedByName||''];
+
 export function csvCell(value){
   let text=String(value??'');
   // Prevent product and SKU names from executing formulas in spreadsheet apps.
@@ -15,8 +27,12 @@ export function csvCell(value){
 const money=cents=>(cents/100).toFixed(2);
 const rowsCsv=rows=>'\uFEFF'+rows.map(row=>row.map(csvCell).join(',')).join('\r\n')+'\r\n';
 export function salesCsv(sales,detail=false){
-  if(detail)return rowsCsv([['sale_number','local_date','timestamp_utc','payment_method','item_name','sku','category','quantity','unit_price_php','line_total_php','cashier_id','cashier_name','ewallet_provider','ewallet_reference','line_gross_php','line_discount_php','free_item','offer_name','offer_type','pax','discounted_quantity'],...sales.flatMap(s=>s.lines.map(l=>[s.number,s.day,s.createdAt,s.paymentMethod,l.name,l.sku,l.category,l.quantity,money(l.price),money(l.subtotal),s.cashierId||'',cashierLabel(s),s.paymentMethod==='ewallet'?s.walletProvider||'':'',s.paymentMethod==='ewallet'?s.walletReference||'':'',money(l.grossSubtotal??l.subtotal),money(l.discount??0),l.free?'yes':'no',s.offer?.name||'',s.offer?.type||'',s.offer?.pax??'',l.discountedQuantity??'']))]);
-  return rowsCsv([['sale_number','local_date','timestamp_utc','payment_method','items_sold','gross_sales_php','received_php','change_php','cashier_id','cashier_name','ewallet_provider','ewallet_reference','discount_php','net_sales_php','offer_name','offer_type','pax'],...sales.map(s=>[s.number,s.day,s.createdAt,s.paymentMethod,s.lines.reduce((n,l)=>n+l.quantity,0),money(s.subtotal??s.total),money(s.received),money(s.change),s.cashierId||'',cashierLabel(s),s.paymentMethod==='ewallet'?s.walletProvider||'':'',s.paymentMethod==='ewallet'?s.walletReference||'':'',money(s.discountTotal??0),money(s.total),s.offer?.name||'',s.offer?.type||'',s.offer?.pax??''])]);
+  const lineOfferColumns=['promo_name','customer_discount_name','promo_reduction_php','customer_discount_reduction_php','promo_discounted_quantity','customer_discounted_quantity'];
+  const saleOfferColumns=lineOfferColumns.slice(0,4);
+  const names=s=>[offerOf(s,'promo')?.name||'',offerOf(s,'discount')?.name||''];
+  const legacyAmount=(s,l,type)=>offerOf(s,type)?money(l.discount??0):'';
+  if(detail)return rowsCsv([['sale_number','local_date','timestamp_utc','payment_method','item_name','sku','category','quantity','unit_price_php','line_total_php','cashier_id','cashier_name','ewallet_provider','ewallet_reference','line_gross_php','line_discount_php','free_item','offer_name','offer_type','pax','discounted_quantity',...lineOfferColumns,...voidColumns,'included_line_total_php'],...sales.flatMap(s=>s.lines.map(l=>[s.number,s.day,s.createdAt,s.paymentMethod,l.name,l.sku,l.category,l.quantity,money(l.price),money(l.subtotal),s.cashierId||'',cashierLabel(s),s.paymentMethod==='ewallet'?s.walletProvider||'':'',s.paymentMethod==='ewallet'?s.walletReference||'':'',money(l.grossSubtotal??l.subtotal),money(l.discount??0),l.free?'yes':'no',offerLabel(s),offerKind(s),offerOf(s,'promo')?.pax??'',l.discountedQuantity??'',...names(s),l.promoDiscount!==undefined?money(l.promoDiscount):s.offers?'':legacyAmount(s,l,'promo'),l.customerDiscount!==undefined?money(l.customerDiscount):s.offers?'':legacyAmount(s,l,'discount'),l.promoDiscountedQuantity??(!s.offers&&offerOf(s,'promo')?l.discountedQuantity??'':''),l.customerDiscountedQuantity??(!s.offers&&offerOf(s,'discount')?l.discountedQuantity??'':''),...voidCells(s),money(s.voidedAt?0:l.subtotal)]))]);
+  return rowsCsv([['sale_number','local_date','timestamp_utc','payment_method','items_sold','gross_sales_php','received_php','change_php','cashier_id','cashier_name','ewallet_provider','ewallet_reference','discount_php','net_sales_php','offer_name','offer_type','pax',...saleOfferColumns,...voidColumns,'included_net_sales_php'],...sales.map(s=>[s.number,s.day,s.createdAt,s.paymentMethod,s.lines.reduce((n,l)=>n+l.quantity,0),money(s.subtotal??s.total),money(s.received),money(s.change),s.cashierId||'',cashierLabel(s),s.paymentMethod==='ewallet'?s.walletProvider||'':'',s.paymentMethod==='ewallet'?s.walletReference||'':'',money(s.discountTotal??0),money(s.total),offerLabel(s),offerKind(s),offerOf(s,'promo')?.pax??'',...names(s),s.promoTotal!==undefined?money(s.promoTotal):offerOf(s,'promo')?money(s.discountTotal??0):'',s.customerDiscountTotal!==undefined?money(s.customerDiscountTotal):offerOf(s,'discount')?money(s.discountTotal??0):'',...voidCells(s),money(s.voidedAt?0:s.total)])]);
 }
 export function downloadText(text,name,type='text/csv;charset=utf-8'){
   const url=URL.createObjectURL(new Blob([text],{type})),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -44,7 +60,7 @@ export function installReports(ctx){
   register('dashboard','Dashboard','▥',s=>{
     const actor=getActor(),owner=actor.role==='owner',sales=scopedSales(s.sales,actor);
     const day=localDay(),today=filterSales(sales,day,day),stats=summarize(today),active=s.items.filter(i=>!i.archived),tracked=active.filter(tracksStock),low=tracked.filter(i=>i.stock<=i.lowStock);
-    const daily=weeklyBreakdown(sales),month=monthlyBreakdown(sales),recent=[...sales].reverse().slice(0,5);
+    const daily=weeklyBreakdown(sales),month=monthlyBreakdown(sales),recent=completedSales(sales).reverse().slice(0,5);
     const stockCard=owner?`<div class="metric"><span>Need restock</span><strong>${low.length}</strong><small>Of ${tracked.length} tracked products</small></div>`:`<div class="metric"><span>Sales this month</span><strong>${currency(month.stats.gross)}</strong><small>${month.stats.orders} transactions</small></div>`;
     const weeklyPanel=`<section class="panel dashboard-panel"><div class="panel-heading"><div><h3>Weekly sales</h3><p class="subtle">Last 7 days · after discounts</p></div><span class="badge">${currency(daily.reduce((n,d)=>n+d.gross,0))}</span></div><div class="chart-scroll"><div class="chart-grid">${chartMarkup(daily,e)}</div></div></section>`;
     const monthlyPanel=`<section class="panel dashboard-panel"><div class="panel-heading"><div><h3>Monthly sales</h3><p class="subtle">${e(month.label)} · through ${e(month.through)}</p></div><span class="badge">${currency(month.stats.gross)}</span></div><div class="chart-scroll"><div class="chart-grid monthly-chart" style="--buckets:${month.buckets.length}">${chartMarkup(month.buckets,e)}</div></div><div class="monthly-summary"><span>${month.stats.orders} transactions</span><span>${month.stats.units} units sold</span></div></section>`;
