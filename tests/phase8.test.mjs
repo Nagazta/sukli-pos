@@ -47,7 +47,7 @@ test('wallet sale records exact received, provider and unaltered leading-zero re
   assert.equal(s.items[0].stock,9);assert.equal(s.movements.length,2);
   for(const detail of [false,true]){
     const csv=salesCsv([sale],detail);
-    assert.match(csv,/ewallet_provider,ewallet_reference/);assert.match(csv,/,GCash,000123456789\r\n/);
+    assert.match(csv,/ewallet_provider,ewallet_reference/);assert.match(csv,/,GCash,000123456789,/);
   }
 });
 test('duplicate references for the same wallet are rejected atomically, including alternate casing and whitespace',()=>{
@@ -64,8 +64,8 @@ test('custom providers are normalized, saved, and escaped by CSV; legacy wallet 
   const s=fixture(),sale=recordSale(s,{...input,walletProvider:'Other',walletOther:' Local   Wallet ',walletReference:'REF-007'});
   assert.equal(sale.walletProvider,'Local Wallet');assert.throws(()=>validateWallet({walletProvider:'Other',walletOther:'local wallet',walletReference:'ref-007'},s.sales),/already/);
   const legacy={...sale,number:2};delete legacy.walletProvider;delete legacy.walletReference;
-  assert.match(salesCsv([legacy]),/Unassigned,,\r\n/);
+  assert.match(salesCsv([legacy]),/Unassigned,,,/);
   assert.doesNotThrow(()=>validateWallet({walletProvider:'GCash',walletReference:'REF-007'},[legacy]));
   const custom={...sale,walletProvider:'=Wallet',walletReference:'+unsafe'};
-  assert.match(salesCsv([custom]),/,'=Wallet,'\+unsafe\r\n/);
+  assert.match(salesCsv([custom]),/,'=Wallet,'\+unsafe,/);
 });

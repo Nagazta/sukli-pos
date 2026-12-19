@@ -414,3 +414,57 @@ dialog { max-height: calc(100dvh - 28px); overflow: auto; }
   .team-actions .button { white-space: normal; text-align: center; }
   .restock-panel .panel-heading .button { width: 100%; }
 }
+
+/* Phase 9: configurable offers and a touch-first checkout navigation. */
+[data-page=settings] .nav-icon { font-size: 24px; font-family: Arial,sans-serif; }
+.settings-links { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+.settings-panel { padding: 20px; margin-bottom: 18px; }
+.settings-panel .panel-heading { align-items: center; margin-bottom: 16px; }
+.settings-warning { text-align: left; background: #f8efe1; border-left: 3px solid #9d6b28; padding: 11px 13px; color: #6d4b25; line-height: 1.5; font-size: 13px; margin-bottom: 16px; }
+.offer-list { border-top: 1px solid var(--line); }
+.offer-card { display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: center; gap: 12px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+.offer-card:last-child { border-bottom: 0; padding-bottom: 0; }
+.offer-card h4 { font-size: 16px; margin: 0 0 5px; overflow-wrap: anywhere; }
+.offer-card p { font-size: 14px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
+.offer-card .actions { justify-content: flex-end; gap: 6px; }
+.offer-card .badge { white-space: nowrap; }
+.offer-card .muted-badge { color: var(--muted); }
+.offer-controls { display: grid; gap: 8px; padding: 4px 0 9px; border-bottom: 1px dashed var(--line); }
+.offer-controls label { font-size: 13px; font-weight: 700; }
+.offer-help { color: var(--muted); font-size: 12px; line-height: 1.45; }
+.price-adjustments { display: grid; gap: 8px; padding: 10px 0 4px; font-size: 14px; }
+.price-adjustments > div { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.price-adjustments span { overflow-wrap: anywhere; }
+.price-adjustments b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.price-adjustments > div:last-child { color: var(--accent-dark); }
+.gift-line { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px; margin-top: 8px; border: 1px dashed #b8a48c; background: #f8f1e6; font-size: 14px; }
+.gift-line b { overflow-wrap: anywhere; }
+.gift-line small { display: block; color: var(--muted); margin-top: 4px; }
+.gift-line strong { font: 700 12px/1.3 "Courier New", monospace; color: var(--accent-dark); }
+@media(max-width:1000px) {
+  .shell { display: block; }
+  .sidebar { position: fixed; left: 0; right: 0; top: auto; bottom: 0; height: auto; width: 100%; padding: 0 5px calc(5px + env(safe-area-inset-bottom)); display: block; border-top: 1px solid #4a4540; z-index: 5; }
+  .sidebar .brand,.sidebar .device-note { display: none; }
+  #navigation { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 0; align-items: end; max-width: 760px; margin: 0 auto; }
+  #navigation[data-role=cashier] { grid-template-columns: repeat(3,minmax(0,1fr)); max-width: 500px; }
+  #navigation[data-role=owner] [data-page=inventory],#navigation[data-role=owner] [data-page=team] { display: none; }
+  #navigation .nav-button { width: 100%; flex-direction: column; min-width: 0; min-height: 64px; gap: 5px; padding: 6px 2px; font-size: 11px; text-align: center; border-left: 0; border-top: 3px solid transparent; justify-content: center; }
+  #navigation .nav-label { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+  #navigation .nav-button[aria-current=page],#navigation[data-role=owner][data-current-page=inventory] [data-page=settings],#navigation[data-role=owner][data-current-page=team] [data-page=settings] { color: var(--white); background: #403b35; border-top-color: var(--accent); }
+  #navigation [data-page=orders] { border: none; color: #f9f6ee; min-height: 64px; background: transparent; padding-top: 0; }
+  #navigation [data-page=orders] .nav-icon { flex: none; height: 48px; width: 48px; margin-top: -15px; border-radius: 50%; background: var(--accent); color: var(--ink); border: 3px solid #252321; box-shadow: 0 0 0 1px #b74221; }
+  #navigation [data-page=orders][aria-current=page] .nav-icon { background: #ff8659; box-shadow: 0 0 0 1px var(--accent); }
+  #navigation [data-page=orders] .nav-icon::before { width: 19px; height: 22px; }
+  #navigation [data-page=orders] .nav-icon::after { top: 16px; width: 11px; box-shadow: 0 5px currentColor; }
+  .main { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
+  #notice { bottom: calc(86px + env(safe-area-inset-bottom)); top: auto; }
+}
+@media(max-width:580px) {
+  .settings-panel { padding: 14px; }
+  .settings-panel .panel-heading { align-items: start; gap: 12px; }
+  .settings-panel .panel-heading>.button { width: 100%; }
+  .settings-links>.button { flex: 1; }
+  .offer-card { grid-template-columns: minmax(0,1fr) auto; gap: 10px; }
+  .offer-card .actions { grid-column: 1/-1; display: grid; grid-template-columns: 1fr 1fr; }
+  #navigation .nav-button { font-size: 10px; }
+}

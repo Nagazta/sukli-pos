@@ -1,6 +1,6 @@
 /* Sukli POS app shell — version this cache whenever app files change. */
-const CACHE='sukli-pos-shell-v5';
-const APP_FILES=['./','./index.html','./styles.css','./app.mjs','./core.mjs','./accounts.mjs','./photos.mjs','./inventory.mjs','./checkout.mjs','./reports.mjs','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
+const CACHE='sukli-pos-shell-v6';
+const APP_FILES=['./','./index.html','./styles.css','./app.mjs','./core.mjs','./accounts.mjs','./photos.mjs','./inventory.mjs','./checkout.mjs','./offers.mjs','./reports.mjs','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(APP_FILES.map(path=>new Request(path,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const key of await caches.keys())if(key.startsWith('sukli-pos-shell-')&&key!==CACHE)await caches.delete(key);await self.clients.claim();})()));
 self.addEventListener('fetch',event=>{
