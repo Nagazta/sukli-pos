@@ -468,3 +468,64 @@ dialog { max-height: calc(100dvh - 28px); overflow: auto; }
   .offer-card .actions { grid-column: 1/-1; display: grid; grid-template-columns: 1fr 1fr; }
   #navigation .nav-button { font-size: 10px; }
 }
+
+/* Phase 10: store-paid purchases and cash movement. */
+[data-page=expenses] .nav-icon { font: 700 20px/1 Arial,sans-serif; }
+.sidebar { overflow-y: auto; }
+.expense-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.cash-movement-panel { margin-bottom: 18px; }
+.cash-movement-panel .panel-heading { align-items: center; flex-wrap: wrap; }
+.cash-movement-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; }
+.cash-movement-grid>div { min-width: 0; padding: 8px 12px 8px 0; border-right: 1px solid var(--line); }
+.cash-movement-grid>div:last-child { border-right: 0; }
+.cash-movement-grid span { display: block; color: var(--muted); font-size: 13px; font-weight: 700; }
+.cash-movement-grid strong { display: block; font-size: clamp(22px,3vw,32px); font-variant-numeric: tabular-nums; letter-spacing: -.045em; overflow-wrap: anywhere; margin-top: 6px; }
+.cash-net strong.negative { color: var(--danger); }
+.cash-movement-note { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; }
+.expense-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(108px,auto) auto; align-items: center; gap: 16px; padding: 18px 20px; border-bottom: 1px solid var(--line); }
+.expense-row:last-child { border: 0; }
+.expense-description { min-width: 0; overflow-wrap: anywhere; }
+.expense-description>b { display: block; line-height: 1.4; }
+.expense-row small,.expense-detail-line small { display: block; font-size: 12px; color: var(--muted); margin-top: 6px; line-height: 1.45; }
+.expense-amount { text-align: right; min-width: 0; }
+.expense-amount>b { font-size: 20px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; letter-spacing: -.03em; }
+.expense-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.expense-form-note { margin-bottom: 16px; }
+.expense-form-line { padding: 13px; background: #f4f1ea; border: 1px solid var(--line); margin-bottom: 10px; }
+.expense-input-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,1.45fr); gap: 8px; }
+.expense-input-grid .field { min-width: 0; padding-inline: 8px; }
+.expense-input-grid label { font-size: 12px; }
+.expense-form-line .form-group { margin-bottom: 12px; min-width: 0; }
+.expense-line-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; }
+.expense-line-footer b { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.expense-notes { margin-top: 16px; }
+.expense-notes textarea { resize: vertical; }
+.expense-form-total { padding: 14px 0 6px; }
+.expense-detail-meta { overflow-wrap: anywhere; display: grid; gap: 8px; margin-bottom: 16px; font-size: 14px; }
+.expense-detail-lines { border-top: 1px solid var(--line); }
+.expense-detail-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.expense-detail-line>strong { text-align: right; font-variant-numeric: tabular-nums; }
+@media(max-width:1000px) {
+  .sidebar { overflow: visible; }
+  #navigation[data-role=owner] [data-page=expenses] { display: none; }
+  #navigation[data-role=owner][data-current-page=expenses] [data-page=settings] { color: var(--white); background: #403b35; border-top-color: var(--accent); }
+  #navigation[data-role=cashier] { grid-template-columns: repeat(5,minmax(0,1fr)); max-width: 600px; }
+  #navigation[data-role=cashier] [data-page=dashboard] { grid-column: span 2; }
+}
+@media(max-width:580px) {
+  .expense-row { grid-template-columns: minmax(0,1fr) minmax(96px,auto); gap: 10px; padding: 14px; }
+  .expense-actions { grid-column: 1/-1; }
+  .expense-actions>.button { flex: 1; }
+  .expense-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .expense-metrics .metric { padding: 15px 11px; }
+  .cards.expense-metrics:not(.dashboard-cards) .metric:last-child { grid-column: auto; border-top: 0; }
+  .cash-movement-panel { padding: 14px; }
+  .cash-movement-panel .panel-heading { align-items: start; }
+  .cash-movement-panel .actions { width: 100%; }
+  .cash-movement-panel .actions>.button { flex: 1; font-size: 13px; padding-inline: 8px; }
+  .cash-movement-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+  .cash-movement-grid>div:nth-child(2) { border-right: 0; }
+  .cash-movement-grid>div:last-child { grid-column: 1/-1; border-top: 1px solid var(--line); padding-top: 13px; }
+  .expense-input-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .expense-input-grid .form-group:last-child { grid-column: 1/-1; }
+}

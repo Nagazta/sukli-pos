@@ -1,4 +1,5 @@
 import {installReports} from './reports.mjs';
+import {installExpenses} from './expenses.mjs';
 import {installOffers} from './offers.mjs';
 import {installCheckout} from './checkout.mjs';
 import {installInventory,adjustStock} from './inventory.mjs';
@@ -24,7 +25,7 @@ function clearPreview(){if(previewUrl){URL.revokeObjectURL(previewUrl);previewUr
 
 function register(name,title,icon,render){pages.set(name,{title,icon,render});}
 function registerAction(name,fn,permission='owner'){actions.set(name,{fn,permission});}
-const allowedPages=()=>actor?.role==='owner'?['dashboard','items','inventory','orders','sales','team','settings']:actor?['dashboard','orders','sales']:[];
+const allowedPages=()=>actor?.role==='owner'?['dashboard','items','inventory','orders','sales','expenses','team','settings']:actor?['dashboard','orders','sales','expenses']:[];
 function renderNav(){nav.dataset.role=actor?.role||'';nav.dataset.currentPage=page;nav.innerHTML=allowedPages().filter(key=>pages.has(key)).map(key=>[key,pages.get(key)]).map(([key,p])=>`<button class="nav-button" type="button" data-action="navigate" data-page="${key}" aria-label="${e(p.title)}" ${page===key?'aria-current="page"':''}><span class="nav-icon" aria-hidden="true">${p.icon}</span><span class="nav-label">${e(p.title)}</span></button>`).join('');}
 function render(){
   if(!state||!actor)return;
@@ -135,6 +136,7 @@ const context={register,registerAction,button,field,empty,heading,e,currency,dat
 installInventory(context);
 installCheckout(context);
 installReports(context);
+installExpenses(context);
 installAccounts(context);
 installOffers(context);
 renderNav();

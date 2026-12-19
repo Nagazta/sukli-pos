@@ -1,6 +1,6 @@
 export const MAX_PRICE = 100_000_000; // centavos, up to PHP 1,000,000
 export const MAX_STOCK = 1_000_000;
-export const initialState = () => ({ version: 1, items: [], movements: [], sales: [], accounts: [] });
+export const initialState = () => ({ version: 1, items: [], movements: [], sales: [], accounts: [], expenses: [] });
 const fail = message => { throw new Error(message); };
 export function currency(cents) {
   return new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(cents / 100);
