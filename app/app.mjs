@@ -1,3 +1,4 @@
+import {installInventory} from './inventory.mjs';
 import { currency, escapeHTML as e, readState, changeState, saveItem, setArchived, getItem, dateText, localDay } from './core.mjs';
 const content=document.querySelector('#content'), notice=document.querySelector('#notice'), nav=document.querySelector('#navigation'), dialog=document.querySelector('#dialog'), form=document.querySelector('#dialog-form');
 const pages=new Map(); let state, page='items', search='', showArchived=false, dialogHandler=null, busy=false;
@@ -29,5 +30,6 @@ content.addEventListener('input',event=>{if(event.target.id==='item-search'){sea
 form.addEventListener('submit',async event=>{event.preventDefault();if(!dialogHandler||busy)return;busy=true;const submit=document.querySelector('#dialog-submit');submit.disabled=true;try{await dialogHandler(Object.fromEntries(new FormData(form)));dialog.close();dialogHandler=null;}catch(error){document.querySelector('#form-error').textContent=error.message||'Unable to save.';}finally{busy=false;submit.disabled=false;}});
 dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
 const context={register,registerAction,button,field,empty,heading,e,currency,dateText,localDay,mutate,openDialog,alert,render,getState:()=>state};
+installInventory(context);
 document.querySelector('#today').textContent=new Date().toLocaleDateString('en-PH',{weekday:'short',month:'short',day:'numeric'});
 try{state=await readState();render();}catch(error){alert('Unable to open the workspace: '+error.message,true);content.innerHTML=empty('Local storage unavailable','Allow storage access in your browser, then reload the page.');content.setAttribute('aria-busy','false');}
