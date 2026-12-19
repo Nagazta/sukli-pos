@@ -12,12 +12,12 @@ Open http://localhost:8000 for the homepage or http://localhost:8000/app/ for th
 
 ## Implemented features
 
-- Dashboard: daily gross sales, order count, units sold, weekly and month-to-date sales charts, and stock alerts.
+- Dashboard: daily net sales, order count, units sold, weekly and month-to-date sales charts, and stock alerts.
 - Local accounts: one owner PIN setup, cashier profiles with separate PINs, sign-in/switching, owner account management and cashier-specific transaction history.
 - Items: add, read, edit, search, reversible delete (archive), restore, unique SKU validation, optional locally stored product photos.
 - Inventory: optional per-item stock tracking, stock in/out, thresholds, chronological movement audit, responsive table/cards.
-- Orders: cart, quantities, payment method recording, live cash received/change, total-based cash shortcuts, and required e-wallet provider/reference validation, atomic completed sale plus inventory deduction.
-- Sales: historical transaction/item snapshots, inclusive date and cashier filtering, transaction detail, sales summary and item-level CSV exports (including e-wallet provider/reference).
+- Orders: cart, quantities, payment method recording, live cash received/change, total-based cash shortcuts, required e-wallet provider/reference validation, and configured discounts/promotions, atomic completed sale plus inventory deduction.
+- Sales: historical transaction/item snapshots, inclusive date and cashier filtering, transaction detail, sales summary and item-level CSV exports (including e-wallet provider/reference and discounts/promos).
 - Offline: IndexedDB and service-worker cache for the local application shell, standalone PWA manifest and icons, no network API or cloud database.
 - Full-data JSON backup download. Store backups outside the device; automated restore is not implemented yet.
 
@@ -36,7 +36,7 @@ Uses the built-in Node test runner, no dependency installation. Tests cover pric
 - Owner and cashier PINs are salted and derived using Web Crypto PBKDF2; they are not stored in plaintext. Accounts enforce roles in normal app use, not a security boundary against access to browser developer tools or the device storage. Data itself is not encrypted; PINs can be guessed offline. Reloading or switching accounts requires signing in again. There is no owner PIN recovery; the owner can reset cashier PINs. Existing transactions remain Unassigned, new sales preserve the cashier ID and name at the time of sale. JSON backups omit PIN credentials.
 - Archived items are hidden from orders while their historical transactions stay intact. Stock is not silently discarded.
 - Browser data can be removed by the user, the browser or uninstalling the app. CSV is a reporting export; JSON backup is a business data snapshot with account profiles (excluding PIN credentials) but import/restore is a follow-up feature.
-- Tax, discounts, refunds/voids, legal receipt compliance, barcode hardware, cash drawer integration, and multi-device synchronization are outside the initial MVP. Validate these requirements before production use.
+- Tax, refunds/voids, legal receipt compliance, barcode hardware, cash drawer integration, and multi-device synchronization are outside the initial MVP. Validate these requirements before production use.
 - Installation and offline behavior vary by browser and platform. The first load and update delivery need a secure origin and internet connection.
 
 ## Development phases
@@ -52,3 +52,10 @@ Uses the built-in Node test runner, no dependency installation. Tests cover pric
 7. Local owner and cashier accounts, cashier attribution and sales filtering, weekly and monthly reporting.
 
 8. Total-based quick cash amounts, validated e-wallet provider and reference, duplicate-reference protection, payment details and CSV columns.
+
+9. Owner settings for discounts and promotions; centered touch navigation; validated pricing and free-item inventory with sales audit.
+
+### Offers
+- Owner can add, edit, enable and disable discounts. Senior and PWD custom presets start at 10% but are disabled until reviewed. These are **not statutory rates**; Philippine required discounts and VAT treatment depend on eligibility and product/service. No VAT, ID verification, tax receipt or statutory compliance calculation is implemented. Confirm the applicable requirements before enabling.
+- Cashier selects one offer per order (no stacking). Percentage discounts may apply to all items, or a selected product and eligible quantity. Promotions may require minimum guests (entered by cashier) or minimum purchased quantity of a specified item, then reduce that order/qualifying product price or grant a configured free product quantity once per order. Free items consume tracked stock and count in units dispensed. Fully free orders are not supported.
+- Net sales represent amounts actually due after discounts. CSV gross values are before discounts (including free product catalog value); separate net and discount columns show reductions. Historical transactions remain unchanged.

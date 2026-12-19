@@ -1,4 +1,5 @@
 import {installReports} from './reports.mjs';
+import {installOffers} from './offers.mjs';
 import {installCheckout} from './checkout.mjs';
 import {installInventory,adjustStock} from './inventory.mjs';
 import { currency, escapeHTML as e, readState, changeState, saveItem, setArchived, getItem, dateText, localDay, tracksStock, productImage, integer, MAX_STOCK } from './core.mjs';
@@ -23,8 +24,8 @@ function clearPreview(){if(previewUrl){URL.revokeObjectURL(previewUrl);previewUr
 
 function register(name,title,icon,render){pages.set(name,{title,icon,render});}
 function registerAction(name,fn,permission='owner'){actions.set(name,{fn,permission});}
-const allowedPages=()=>actor?.role==='owner'?['dashboard','orders','items','inventory','sales','team']:actor?['dashboard','orders','sales']:[];
-function renderNav(){nav.innerHTML=allowedPages().filter(key=>pages.has(key)).map(key=>[key,pages.get(key)]).map(([key,p])=>`<button class="nav-button" type="button" data-action="navigate" data-page="${key}" aria-label="${e(p.title)}" ${page===key?'aria-current="page"':''}><span class="nav-icon" aria-hidden="true">${p.icon}</span><span class="nav-label">${e(p.title)}</span></button>`).join('');}
+const allowedPages=()=>actor?.role==='owner'?['dashboard','items','inventory','orders','sales','team','settings']:actor?['dashboard','orders','sales']:[];
+function renderNav(){nav.dataset.role=actor?.role||'';nav.dataset.currentPage=page;nav.innerHTML=allowedPages().filter(key=>pages.has(key)).map(key=>[key,pages.get(key)]).map(([key,p])=>`<button class="nav-button" type="button" data-action="navigate" data-page="${key}" aria-label="${e(p.title)}" ${page===key?'aria-current="page"':''}><span class="nav-icon" aria-hidden="true">${p.icon}</span><span class="nav-label">${e(p.title)}</span></button>`).join('');}
 function render(){
   if(!state||!actor)return;
   if(!allowedPages().includes(page))page=actor.role==='owner'?'dashboard':'orders';
@@ -135,6 +136,7 @@ installInventory(context);
 installCheckout(context);
 installReports(context);
 installAccounts(context);
+installOffers(context);
 renderNav();
 document.querySelector('#today').textContent=new Date().toLocaleDateString('en-PH',{weekday:'short',month:'short',day:'numeric'});
 try{state=await readState();renderAuth();}catch(error){alert('Unable to open the workspace: '+error.message,true);content.innerHTML=empty('Local storage unavailable','Allow storage access in your browser, then reload the page.');content.setAttribute('aria-busy','false');}

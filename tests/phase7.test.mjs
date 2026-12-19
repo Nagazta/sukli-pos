@@ -44,8 +44,8 @@ test('cashier attribution survives renaming and disabling; filtered reports isol
   assert.deepEqual(scopedSales(s.sales,ana).map(s=>s.id),['a']);assert.equal(scopedSales(s.sales,owner).length,4);
   assert.deepEqual(filterSales(s.sales,'2026-12-19','2026-12-19','ana').map(s=>s.id),['a']);
   assert.deepEqual(filterSales(s.sales,'','','unassigned').map(s=>s.id),['legacy']);
-  assert.match(salesCsv([a]),/cashier_id,cashier_name/);assert.match(salesCsv([a]),/,ana,Ana,,\r\n/);assert.match(salesCsv([a],true),/,ana,Ana,,\r\n/);
-  assert.match(salesCsv([old]),/,Unassigned,,\r\n/);
+  assert.match(salesCsv([a]),/cashier_id,cashier_name/);assert.match(salesCsv([a]),/,ana,Ana,,,/);assert.match(salesCsv([a],true),/,ana,Ana,,,/);
+  assert.match(salesCsv([old]),/,Unassigned,,,/);
   const before=JSON.stringify(s);assert.throws(()=>recordSale(s,{...input,cashierId:'ana'}));assert.throws(()=>recordSale(s,{...input,cashierId:'missing'}));assert.equal(JSON.stringify(s),before);
 });
 const sale=(day,total=10000)=>({day,total,lines:[{quantity:1}]});
