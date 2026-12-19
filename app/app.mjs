@@ -8,7 +8,7 @@ const actions=new Map();
 const button=(label,action,extra='',cls='secondary')=>`<button class="button ${cls}" type="button" data-action="${e(action)}" ${extra}>${e(label)}</button>`;
 const field=(label,name,value='',opts={})=>`<div class="form-group"><label for="field-${name}">${e(label)}</label><input class="field" id="field-${name}" name="${name}" type="${opts.type??'text'}" value="${e(value)}" ${opts.required?'required':''} ${opts.max?'maxlength="'+opts.max+'"':''} ${opts.attrs??''}>${opts.hint?'<small>'+e(opts.hint)+'</small>':''}</div>`;
 const empty=(title,desc,action='')=>`<div class="empty"><h3>${e(title)}</h3><p>${e(desc)}</p>${action}</div>`;
-const heading=(title,description,action='')=>`<div class="intro"><div><h2>${e(title)}</h2><p>${e(description)}</p></div>${action}</div>`;
+const heading=(title,description,action='')=>`<div class="intro"><p>${e(description)}</p>${action}</div>`;
 function alert(message,error=false){notice.innerHTML=message?`<div class="notice ${error?'error':''}">${e(message)}</div>`:'';}
 function register(name,title,icon,render){pages.set(name,{title,icon,render});}
 function registerAction(name, fn){actions.set(name,fn);}
@@ -42,6 +42,8 @@ const connection=document.querySelector('#connection');let offlineReady=false;
 function updateConnection(){connection.textContent=!navigator.onLine?'Offline · local data':offlineReady?'Offline ready':'Local workspace';}
 window.addEventListener('online',updateConnection);window.addEventListener('offline',updateConnection);
 if('serviceWorker' in navigator&&window.isSecureContext){
-  navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{offlineReady=true;updateConnection();}).catch(()=>{connection.textContent='Offline setup unavailable';});
+  let hadController=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadController)alert('A new version is ready. Refresh when you finish your current order.');hadController=true;});
+  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(()=>navigator.serviceWorker.ready).then(()=>{offlineReady=true;updateConnection();}).catch(()=>{connection.textContent='Offline setup unavailable';});
 }else{connection.textContent='Local data · HTTPS needed for install';}
 updateConnection();
