@@ -2,6 +2,33 @@ import {filterSales,summarize,salesCsv,downloadText} from './reports.mjs';
 import {getItem,integer,MAX_STOCK,currency,localDay,tracksStock,productImage} from './core.mjs';
 import {saleCashier,scopedSales,cashierLabel,accountsOf} from './accounts.mjs';
 export const PAYMENT_LABELS={cash:'Cash',ewallet:'E-wallet',card:'Card',other:'Other'};
+export const WALLET_PROVIDERS=['GCash','Maya','ShopeePay','GrabPay','Other'];
+// Round up to useful tender amounts, not change denominations. Exact is a separate shortcut.
+export function suggestedCash(total){
+  if(!Number.isSafeInteger(total)||total<=0)return [];
+  const pesos=total/100,steps=pesos<20?[5,10,20]:pesos<100?[10,50,100]:pesos<500?[50,100,500]:[100,500,1000];
+  return [...new Set(steps.map(step=>(Math.floor(total/(step*100))+1)*step*100))]
+    .filter(value=>Number.isSafeInteger(value)&&value>total).sort((a,b)=>a-b);
+}
+const tenderText=cents=>Math.floor(cents/100)+'.'+String(cents%100).padStart(2,'0');
+const quickCashLabel=cents=>currency(cents).replace(/\.00$/,'');
+function paymentError(message,field){const error=new Error(message);error.field=field;throw error;}
+const referenceKey=value=>String(value??'').toLowerCase().replace(/\s+/g,'');
+const providerKey=value=>String(value??'').trim().toLowerCase().replace(/\s+/g,' ');
+export function validateWallet(input,sales=[]){
+  if(!WALLET_PROVIDERS.includes(input.walletProvider))paymentError('Select an e-wallet provider.','order-wallet');
+  let provider=input.walletProvider;
+  if(provider==='Other'){
+    provider=String(input.walletOther??'').trim().replace(/\s+/g,' ');
+    if(!provider||provider.length>60||!/[\p{L}\p{N}]/u.test(provider)||/[\u0000-\u001f\u007f]/.test(provider))paymentError('Enter a valid provider name (1–60 characters).','order-wallet-other');
+    provider=WALLET_PROVIDERS.slice(0,-1).find(name=>providerKey(name)===providerKey(provider))??provider;
+  }
+  const reference=String(input.walletReference??'').trim();
+  if(!reference)paymentError('Enter the payment reference number.','order-reference');
+  if(reference.length<4||reference.length>80||!/[a-z0-9]/i.test(reference)||!/^[a-z0-9 ._/-]+$/i.test(reference))paymentError('Enter a valid reference (4–80 letters, numbers, spaces, dots, slashes, hyphens or underscores).','order-reference');
+  if(sales.some(s=>s.paymentMethod==='ewallet'&&providerKey(s.walletProvider)===providerKey(provider)&&referenceKey(s.walletReference)===referenceKey(reference)))paymentError('This reference has already been recorded for this provider. Check the payment before continuing.','order-reference');
+  return {walletProvider:provider,walletReference:reference};
+}
 export function parseTender(input){
   const s=String(input??'').trim();if(!/^\d+(\.\d{1,2})?$/.test(s))throw new Error('Enter the cash received with up to two decimal places.');
   const [whole,fraction='']=s.split('.'),n=Number(whole)*100+Number(fraction.padEnd(2,'0'));
@@ -26,7 +53,8 @@ export function recordSale(state,input,now=new Date().toISOString(),id=crypto.ra
   if(!Number.isSafeInteger(total)||total<=0)throw new Error('Invalid order total.');
   const received=input.paymentMethod==='cash'?parseTender(input.cashReceived):total;
   if(received<total)throw new Error('Cash received is less than the amount due.');
-  const sale={id,number:state.sales.length+1,createdAt:now,day:localDay(new Date(now)),paymentMethod:input.paymentMethod,cashierId:cashier?.id??null,cashierName:cashier?.name??null,total,received,change:received-total,
+  const wallet=input.paymentMethod==='ewallet'?validateWallet(input,state.sales):{};
+  const sale={...wallet,id,number:state.sales.length+1,createdAt:now,day:localDay(new Date(now)),paymentMethod:input.paymentMethod,cashierId:cashier?.id??null,cashierName:cashier?.name??null,total,received,change:received-total,
     lines:validated.map(({item,quantity,subtotal})=>({itemId:item.id,name:item.name,sku:item.sku,category:item.category,price:item.price,quantity,subtotal}))};
   // Validation is complete before any mutation. The caller commits all stock and the sale together.
   for(const {item,quantity} of validated){
@@ -39,8 +67,10 @@ export function recordSale(state,input,now=new Date().toISOString(),id=crypto.ra
 export function installCheckout(ctx){
   const {register,registerAction,heading,button,field,empty,e,currency,dateText,mutate,openDialog,getState,render,alert,getActor,navigateTo,onSessionReset,onCartCheck}=ctx;
   const anyAction=(name,fn)=>registerAction(name,fn,'any');
-  const cart=new Map();let search='',payment='cash',cashReceived='',start='',end='',cashierFilter='all';
-  onSessionReset(()=>{cart.clear();search='';payment='cash';cashReceived='';start='';end='';cashierFilter='all';});
+  const cart=new Map();let search='',payment='cash',cashReceived='',walletProvider='',walletOther='',walletReference='',paymentAttempted=false,start='',end='',cashierFilter='all';
+  const resetPayment=()=>{cashReceived='';walletProvider='';walletOther='';walletReference='';paymentAttempted=false;};
+  const walletInput=()=>({walletProvider,walletOther,walletReference});
+  onSessionReset(()=>{cart.clear();search='';payment='cash';resetPayment();start='';end='';cashierFilter='all';});
   onCartCheck(()=>cart.size>0);
   const permittedSales=s=>scopedSales(s.sales,getActor());
   const filteredSales=s=>filterSales(permittedSales(s),start,end,getActor().role==='owner'?cashierFilter:'all');
@@ -53,24 +83,37 @@ export function installCheckout(ctx){
     if(tracksStock(item)&&next>item.stock)throw new Error('There is not enough available stock.');
     cart.set(id,{quantity:next,expectedPrice:item.price});render();
   }
+  const walletDetails=sale=>sale.paymentMethod==='ewallet'?'<div class="total-line payment-detail">Provider <b>'+e(sale.walletProvider||'Not recorded')+'</b></div><div class="total-line payment-detail">Reference <b>'+e(sale.walletReference||'Not recorded')+'</b></div>':'';
   function saleDialog(sale){
     const rows=sale.lines.map(l=>`<tr><td>${e(l.name)}</td><td>${l.quantity}</td><td class="right">${currency(l.subtotal)}</td></tr>`).join('');
-    openDialog('Sale #'+sale.number,`<p class="subtle">${e(dateText(sale.createdAt))} · ${PAYMENT_LABELS[sale.paymentMethod]}</p><p class="sale-cashier-label">Cashier: <b>${e(cashierLabel(sale))}</b></p><div class="table-wrap" style="margin-top:14px"><table class="sale-detail"><thead><tr><th>Item</th><th>Qty</th><th class="right">Subtotal</th></tr></thead><tbody>${rows}</tbody></table></div><div class="total-line">Total <strong>${currency(sale.total)}</strong></div><div class="total-line">Received <b>${currency(sale.received)}</b></div><div class="total-line">Change <b>${currency(sale.change)}</b></div>`,'Done',async()=>{});
+    openDialog('Sale #'+sale.number,`<p class="subtle">${e(dateText(sale.createdAt))} · ${PAYMENT_LABELS[sale.paymentMethod]}</p><p class="sale-cashier-label">Cashier: <b>${e(cashierLabel(sale))}</b></p>${walletDetails(sale)}<div class="table-wrap" style="margin-top:14px"><table class="sale-detail"><thead><tr><th>Item</th><th>Qty</th><th class="right">Subtotal</th></tr></thead><tbody>${rows}</tbody></table></div><div class="total-line">Total <strong>${currency(sale.total)}</strong></div><div class="total-line">Received <b>${currency(sale.received)}</b></div><div class="total-line">Change <b>${currency(sale.change)}</b></div>`,'Done',async()=>{});
   }
-  function paymentPreview(total){
+  function paymentPreview(total,enabled=true){
+    if(!enabled)return {label:payment==='cash'?'Change':'Amount recorded',value:'—',error:''};
+    if(payment==='ewallet'){
+      let error='',field='';
+      if(paymentAttempted)try{validateWallet(walletInput(),getState().sales);}catch(err){error=err.message;field=err.field;}
+      return {label:'Amount recorded',value:currency(total),error,field};
+    }
     if(payment!=='cash')return {label:'Amount recorded',value:currency(total),error:''};
-    if(!cashReceived.trim())return {label:'Change',value:'—',error:''};
-    try{const received=parseTender(cashReceived);return received<total?{label:'Balance due',value:currency(total-received),error:'Cash received is less than the amount due.'}:{label:'Change',value:currency(received-total),error:''};}
-    catch(error){return {label:'Change',value:'—',error:error.message};}
+    if(!cashReceived.trim()&&!paymentAttempted)return {label:'Change',value:'—',error:''};
+    try{const received=parseTender(cashReceived);return received<total?{label:'Balance due',value:currency(total-received),error:'Cash received is less than the amount due.',field:'order-cash'}:{label:'Change',value:currency(received-total),error:''};}
+    catch(error){return {label:'Change',value:'—',error:error.message,field:'order-cash'};}
   }
   function paymentFields(total,enabled){
-    const preview=paymentPreview(total);
-    return `<div class="payment-fields"><label for="order-payment">Payment method</label><select id="order-payment" class="field" ${enabled?'':'disabled'}>${Object.entries(PAYMENT_LABELS).map(([key,label])=>`<option value="${key}" ${payment===key?'selected':''}>${label}</option>`).join('')}</select>${payment==='cash'?`<label for="order-cash">Cash received from customer (₱)</label><div class="cash-input-row"><input id="order-cash" class="field" inputmode="decimal" type="text" autocomplete="off" placeholder="0.00" value="${e(cashReceived)}" ${enabled?'':'disabled'}>${button('Exact','exact-cash',enabled?'':'disabled','secondary')}</div>`:''}<div class="payment-preview" aria-live="polite"><span id="payment-preview-label">${preview.label}</span><strong id="payment-preview-value">${preview.value}</strong></div><p id="payment-error" class="inline-error" role="alert">${e(preview.error)}</p></div>`;
+    const preview=paymentPreview(total,enabled),disabled=enabled?'':'disabled';
+    const attrs=id=>'aria-describedby="payment-error" aria-invalid="'+(preview.field===id)+'" '+disabled;
+    const cash=payment==='cash'?`<label for="order-cash">Cash received from customer (₱)</label><input id="order-cash" class="field cash-amount" inputmode="decimal" type="text" autocomplete="off" placeholder="0.00" value="${e(cashReceived)}" ${attrs('order-cash')}><div class="cash-shortcuts" role="group" aria-label="Suggested cash received">${[total,...suggestedCash(total)].map((value,i)=>{let pressed=false;try{pressed=enabled&&parseTender(cashReceived)===value;}catch{}return button(i===0?'Exact':quickCashLabel(value),'suggest-cash',`data-cents="${value}" aria-pressed="${pressed}" ${disabled}`,'secondary cash-shortcut');}).join('')}</div>`:'';
+    const wallet=payment==='ewallet'?`<label for="order-wallet">E-wallet provider</label><select id="order-wallet" class="field" required ${attrs('order-wallet')}><option value="">Select provider</option>${WALLET_PROVIDERS.map(name=>`<option value="${name}" ${walletProvider===name?'selected':''}>${name}</option>`).join('')}</select>${walletProvider==='Other'?`<label for="order-wallet-other">Provider name</label><input id="order-wallet-other" class="field" type="text" maxlength="60" placeholder="Enter provider" value="${e(walletOther)}" ${attrs('order-wallet-other')}>`:''}<label for="order-reference">Payment reference number</label><input id="order-reference" class="field" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="80" placeholder="Enter transaction reference" value="${e(walletReference)}" required ${attrs('order-reference')}>`:'';
+    return `<div class="payment-fields"><label for="order-payment">Payment method</label><select id="order-payment" class="field" ${disabled}>${Object.entries(PAYMENT_LABELS).map(([key,label])=>`<option value="${key}" ${payment===key?'selected':''}>${label}</option>`).join('')}</select>${cash}${wallet}<div class="payment-preview" aria-live="polite"><span id="payment-preview-label">${preview.label}</span><strong id="payment-preview-value">${preview.value}</strong></div><p id="payment-error" class="inline-error" role="alert">${e(preview.error)}</p></div>`;
   }
   function refreshPaymentPreview(){
-    const preview=paymentPreview(cartTotal(getState()));
+    const total=cartTotal(getState()),preview=paymentPreview(total,cart.size>0&&total>0);
     const label=document.querySelector('#payment-preview-label'),value=document.querySelector('#payment-preview-value'),error=document.querySelector('#payment-error');
     if(label)label.textContent=preview.label;if(value)value.textContent=preview.value;if(error)error.textContent=preview.error;
+    for(const input of document.querySelectorAll('.payment-fields [aria-invalid]'))input.setAttribute('aria-invalid',String(input.id===preview.field));
+    let received;try{received=parseTender(cashReceived);}catch{}
+    for(const b of document.querySelectorAll('.cash-shortcut'))b.setAttribute('aria-pressed',String(received===Number(b.dataset.cents)));
   }
   register('orders','Orders','▧',s=>{
     const active=s.items.filter(i=>!i.archived&&[i.name,i.sku,i.category].join(' ').toLowerCase().includes(search.toLowerCase()));
@@ -84,7 +127,7 @@ export function installCheckout(ctx){
     const owner=getActor().role==='owner';
     const accountFilter=owner?`<div class="filter-field cashier-filter"><label for="sales-cashier">Cashier</label><select class="field" id="sales-cashier"><option value="all" ${cashierFilter==='all'?'selected':''}>All cashiers</option><option value="unassigned" ${cashierFilter==='unassigned'?'selected':''}>Unassigned (older sales)</option>${accountsOf(s).map(a=>`<option value="${e(a.id)}" ${cashierFilter===a.id?'selected':''}>${e(a.name)}${a.active?'':' (disabled)'}</option>`).join('')}</select></div>`:'';
     const filters=`<div class="toolbar sales-filters"><div class="date-range"><div class="filter-field"><label for="sales-start">From</label><input type="date" id="sales-start" value="${e(start)}"></div><div class="filter-field"><label for="sales-end">To</label><input type="date" id="sales-end" value="${e(end)}"></div>${accountFilter}${button('Clear filters','clear-sales-filter')}</div><div class="actions export-actions">${button('Sales CSV','export-sales',invalid?'disabled':'','primary')}${button('Item detail CSV','export-detail',invalid?'disabled':'','secondary')}</div></div>`;
-    const table=filtered.length?`<div class="table-wrap"><table class="table"><thead><tr><th>Order</th><th>Date</th><th>Items</th><th>Payment</th><th>Cashier</th><th>Total</th><th>Details</th></tr></thead><tbody>${[...filtered].reverse().map(sale=>`<tr><td class="item-name">#${sale.number}</td><td>${e(dateText(sale.createdAt))}</td><td>${sale.lines.reduce((n,l)=>n+l.quantity,0)}</td><td>${PAYMENT_LABELS[sale.paymentMethod]}</td><td class="sale-cashier">${e(cashierLabel(sale))}</td><td class="mono">${currency(sale.total)}</td><td>${button('View','view-sale','data-id="'+e(sale.id)+'"','tiny secondary')}</td></tr>`).join('')}</tbody></table></div>`:empty(invalid?'Invalid date range':'No sales in this period',invalid?'The start date must be before or equal to the end date.':'Completed orders will appear here.');
+    const table=filtered.length?`<div class="table-wrap"><table class="table"><thead><tr><th>Order</th><th>Date</th><th>Items</th><th>Payment</th><th>Cashier</th><th>Total</th><th>Details</th></tr></thead><tbody>${[...filtered].reverse().map(sale=>`<tr><td class="item-name">#${sale.number}</td><td>${e(dateText(sale.createdAt))}</td><td>${sale.lines.reduce((n,l)=>n+l.quantity,0)}</td><td>${PAYMENT_LABELS[sale.paymentMethod]}${sale.paymentMethod==='ewallet'&&sale.walletProvider?'<small class="payment-provider">'+e(sale.walletProvider)+'</small>':''}</td><td class="sale-cashier">${e(cashierLabel(sale))}</td><td class="mono">${currency(sale.total)}</td><td>${button('View','view-sale','data-id="'+e(sale.id)+'"','tiny secondary')}</td></tr>`).join('')}</tbody></table></div>`:empty(invalid?'Invalid date range':'No sales in this period',invalid?'The start date must be before or equal to the end date.':'Completed orders will appear here.');
     return heading('Sales history',owner?'Review transactions by cashier and export records.':'Review and export your own completed transactions.')+`<div class="cards"><div class="metric"><span>Gross sales</span><strong>${currency(stats.gross)}</strong></div><div class="metric"><span>Transactions</span><strong>${stats.orders}</strong></div><div class="metric"><span>Units sold</span><strong>${stats.units}</strong></div></div><div class="panel">${filters}${table}</div>`;
   });
   anyAction('clear-sales-filter',()=>{start='';end='';cashierFilter='all';render();alert('Sales filters cleared.');});
@@ -94,25 +137,39 @@ export function installCheckout(ctx){
   anyAction('export-detail',()=>exportData(true));
   document.addEventListener('change',event=>{if(event.target.id==='sales-start'){start=event.target.value;render();}else if(event.target.id==='sales-end'){end=event.target.value;render();}else if(event.target.id==='sales-cashier'){cashierFilter=event.target.value;render();}});
   anyAction('cart-add',b=>add(b.dataset.id));
-  anyAction('cart-minus',b=>{const l=cart.get(b.dataset.id);if(!l)return;if(l.quantity<=1)cart.delete(b.dataset.id);else l.quantity--;render();});
-  anyAction('clear-cart',()=>{cart.clear();cashReceived='';render();alert('Order cleared.');});
+  anyAction('cart-minus',b=>{const l=cart.get(b.dataset.id);if(!l)return;if(l.quantity<=1)cart.delete(b.dataset.id);else l.quantity--;if(!cart.size)resetPayment();render();});
+  anyAction('clear-cart',()=>{cart.clear();resetPayment();render();alert('Order cleared.');});
   anyAction('view-sale',b=>{const sale=permittedSales(getState()).find(s=>s.id===b.dataset.id);if(!sale)throw new Error('This transaction is not available to your account.');saleDialog(sale);});
-  anyAction('exact-cash',()=>{cashReceived=(cartTotal(getState())/100).toFixed(2);const field=document.querySelector('#order-cash');if(field)field.value=cashReceived;refreshPaymentPreview();});
+  anyAction('suggest-cash',b=>{
+    const total=cartTotal(getState()),value=Number(b.dataset.cents);
+    if(!cart.size||![total,...suggestedCash(total)].includes(value))throw new Error('Choose a valid cash amount.');
+    cashReceived=tenderText(value);const field=document.querySelector('#order-cash');if(field)field.value=cashReceived;refreshPaymentPreview();
+  });
   anyAction('checkout',()=>{
     const s=getState(),total=cartTotal(s);if(!cart.size)return;
-    let received=total;
-    if(payment==='cash'){
-      try{received=parseTender(cashReceived);if(received<total)throw new Error('Cash received is less than the amount due.');}
-      catch(error){document.querySelector('#payment-error').textContent=error.message;document.querySelector('#order-cash')?.focus();return;}
-    }
-    const selectedPayment=payment,selectedCash=cashReceived,cashierId=getActor().id;
-    openDialog('Complete sale',`<p class="sale-cashier-label">Cashier: <b>${e(getActor().name)}</b></p><div class="total-line">Amount due <strong>${currency(total)}</strong></div><div class="total-line">Payment <b>${PAYMENT_LABELS[selectedPayment]}</b></div><div class="total-line">Received <b>${currency(received)}</b></div><div class="total-line">Change <strong>${currency(received-total)}</strong></div><p class="subtle payment-note">Confirm only after receiving the customer's payment. Sukli records the sale locally; it does not process payments.</p>`,'Record sale',async()=>{
+    paymentAttempted=true;refreshPaymentPreview();
+    let received=total,wallet={};
+    try{
+      if(payment==='cash'){received=parseTender(cashReceived);if(received<total)paymentError('Cash received is less than the amount due.','order-cash');}
+      if(payment==='ewallet')wallet=validateWallet(walletInput(),s.sales);
+    }catch(error){document.querySelector('#payment-error').textContent=error.message;document.getElementById(error.field||'order-cash')?.focus();return;}
+    const selectedPayment=payment,selectedCash=cashReceived,selectedWallet=walletInput(),cashierId=getActor().id;
+    openDialog('Complete sale',`<p class="sale-cashier-label">Cashier: <b>${e(getActor().name)}</b></p><div class="total-line">Amount due <strong>${currency(total)}</strong></div><div class="total-line">Payment <b>${PAYMENT_LABELS[selectedPayment]}</b></div>${walletDetails({paymentMethod:selectedPayment,...wallet})}<div class="total-line">Received <b>${currency(received)}</b></div><div class="total-line">Change <strong>${currency(received-total)}</strong></div><p class="subtle payment-note">${selectedPayment==='ewallet'?'Verify the provider, reference and received amount in your wallet before recording. Sukli cannot verify or process e-wallet payments.':"Confirm only after receiving the customer's payment. Sukli records the sale locally; it does not process payments."}</p>`,'Record sale',async()=>{
       const lines=cartEntries(getState()).map(l=>({itemId:l.id,quantity:l.quantity,expectedPrice:l.expectedPrice}));
-      const sale=await mutate(s=>recordSale(s,{lines,paymentMethod:selectedPayment,cashReceived:selectedCash,cashierId}),undefined,'any');
-      cart.clear();cashReceived='';render();alert('Sale #'+sale.number+' completed. '+(sale.paymentMethod==='cash'?'Change: '+currency(sale.change):'Payment recorded.'));
+      const sale=await mutate(s=>recordSale(s,{lines,paymentMethod:selectedPayment,cashReceived:selectedCash,...selectedWallet,cashierId}),undefined,'any');
+      cart.clear();resetPayment();render();alert('Sale #'+sale.number+' completed. '+(sale.paymentMethod==='cash'?'Change: '+currency(sale.change):sale.paymentMethod==='ewallet'?sale.walletProvider+' payment recorded.':'Payment recorded.'));
     });
   });
-  document.addEventListener('change',event=>{if(event.target.id==='order-payment'){payment=event.target.value;cashReceived='';render();document.querySelector('#order-payment')?.focus();}});
-  document.addEventListener('input',event=>{if(event.target.id==='order-cash'){cashReceived=event.target.value;refreshPaymentPreview();}});
+  document.addEventListener('change',event=>{
+    if(event.target.id==='order-payment'){payment=event.target.value;resetPayment();render();document.querySelector('#order-payment')?.focus();}
+    if(event.target.id==='order-wallet'){walletProvider=event.target.value;walletOther='';render();document.querySelector('#order-wallet')?.focus();}
+  });
+  document.addEventListener('input',event=>{
+    if(event.target.id==='order-cash')cashReceived=event.target.value;
+    else if(event.target.id==='order-wallet-other')walletOther=event.target.value;
+    else if(event.target.id==='order-reference')walletReference=event.target.value;
+    else return;
+    refreshPaymentPreview();
+  });
   document.addEventListener('input',event=>{if(event.target.id==='order-search'){search=event.target.value;const cursor=event.target.selectionStart;render();const next=document.querySelector('#order-search');next?.focus();try{next?.setSelectionRange(cursor,cursor);}catch{}}});
 }
