@@ -87,7 +87,7 @@ export function installAccounts(ctx){
   register('team','Cashiers','people',s=>{
     const list=accountsOf(s);
     const table=list.length?`<div class="table-wrap team-wrap"><table class="table team-table"><thead><tr><th>Account</th><th>Role</th><th>Status</th><th>Transactions</th><th>Actions</th></tr></thead><tbody>${list.map(a=>{
-      const count=s.sales.filter(sale=>sale.cashierId===a.id).length;
+      const count=s.sales.filter(sale=>!sale.voidedAt&&sale.cashierId===a.id).length;
       const attr='data-id="'+e(a.id)+'"';
       return `<tr><td class="item-name team-name">${e(a.name)}${a.id===getActor().id?'<small class="subtle"> (you)</small>':''}</td><td data-label="Role">${roleLabel(a.role)}</td><td data-label="Status"><span class="badge ${a.active?'':'neutral'}">${a.active?'Active':'Disabled'}</span></td><td data-label="Transactions">${count}</td><td class="team-actions"><div class="actions">${button('View sales','view-cashier-sales',attr,'tiny secondary')}${button('View expenses','view-cashier-expenses',attr,'tiny secondary')}${button('Edit','edit-account',attr,'tiny secondary')}${button(a.role==='owner'?'Change PIN':'Reset PIN','reset-account-pin',attr,'tiny secondary')}${a.role==='cashier'?button(a.active?'Disable':'Enable','toggle-account',attr,a.active?'tiny danger':'tiny primary'):''}</div></td></tr>`;
     }).join('')}</tbody></table></div>`:empty('No accounts','Create an owner account to manage cashiers.');

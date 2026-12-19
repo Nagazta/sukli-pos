@@ -50,7 +50,7 @@ export function summarizeExpenses(expenses){
 // Recorded cash movement, not an actual cash-drawer balance or profit calculation.
 export function cashMovement(state,actor,start='',end=''){
   if(start&&end&&start>end)throw new Error('Start date must be before or equal to end date.');
-  const sales=scopedSales(state.sales,actor).filter(x=>x.paymentMethod==='cash'&&(!start||x.day>=start)&&(!end||x.day<=end));
+  const sales=scopedSales(state.sales,actor).filter(x=>!x.voidedAt&&x.paymentMethod==='cash'&&(!start||x.day>=start)&&(!end||x.day<=end));
   const cashSales=sales.reduce((sum,x)=>sum+x.total,0);
   const expenses=summarizeExpenses(filterExpenses(scopedExpenses(state,actor),start,end)).total;
   return {cashSales,expenses,net:cashSales-expenses};

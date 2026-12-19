@@ -1,5 +1,6 @@
-import {filterSales,summarize,salesCsv,downloadText} from './reports.mjs';
-import {getItem,integer,MAX_STOCK,currency,localDay,tracksStock,productImage} from './core.mjs';
+import {filterSales,summarize,salesCsv,downloadText,paginateSales,offerLabel} from './reports.mjs';
+import {getItem,integer,MAX_STOCK,currency,localDay,tracksStock,productImage,readState} from './core.mjs';
+import {voidSale,authorizeVoid,requiresOwnerApproval} from './sale-voids.mjs';
 import {saleCashier,scopedSales,cashierLabel,accountsOf} from './accounts.mjs';
 import {quoteOrder,discountsOf,promosOf,rateText,promoText,discountText,percentageProductIds} from './offers.mjs';
 export const PAYMENT_LABELS={cash:'Cash',ewallet:'E-wallet',card:'Card',other:'Other'};
@@ -39,12 +40,12 @@ export function recordSale(state,input,now=new Date().toISOString(),id=crypto.ra
   if(!Array.isArray(input.lines)||!input.lines.length)throw new Error('Add at least one item before completing a sale.');
   if(!Object.hasOwn(PAYMENT_LABELS,input.paymentMethod))throw new Error('Select a payment method.');
   const cashier=saleCashier(state,input.cashierId);
-  const quote=quoteOrder(state,input.lines,input.offerSelection),{total,subtotal,discountTotal,offer,lines,quantities}=quote;
+  const quote=quoteOrder(state,input.lines,input.offerSelection),{total,subtotal,discountTotal,offer,offers,promoTotal,customerDiscountTotal,lines,quantities}=quote;
   if(input.expectedQuote!==undefined&&input.expectedQuote!==JSON.stringify(quote))throw new Error('Order pricing or the offer changed. Reload the workspace and review the order.');
   const received=input.paymentMethod==='cash'?parseTender(input.cashReceived):total;
   if(received<total)throw new Error('Cash received is less than the amount due.');
   const wallet=input.paymentMethod==='ewallet'?validateWallet(input,state.sales):{};
-  const sale={...wallet,id,number:state.sales.length+1,createdAt:now,day:localDay(new Date(now)),paymentMethod:input.paymentMethod,cashierId:cashier?.id??null,cashierName:cashier?.name??null,total,subtotal,discountTotal,offer,received,change:received-total,lines};
+  const sale={...wallet,id,number:state.sales.length+1,createdAt:now,day:localDay(new Date(now)),paymentMethod:input.paymentMethod,cashierId:cashier?.id??null,cashierName:cashier?.name??null,total,subtotal,discountTotal,offer,offers,promoTotal,customerDiscountTotal,received,change:received-total,lines};
   // Validation is complete before any mutation. The caller commits all stock and the sale together.
   for(const [itemId,quantity] of quantities){
     const item=getItem(state,itemId);
@@ -58,43 +59,48 @@ export function installCheckout(ctx){
   const {register,registerAction,heading,button,field,empty,e,currency,dateText,mutate,openDialog,getState,render,alert,getActor,navigateTo,onSessionReset,onCartCheck}=ctx;
   const anyAction=(name,fn)=>registerAction(name,fn,'any');
   const cart=new Map();let search='',payment='cash',cashReceived='',walletProvider='',walletOther='',walletReference='',paymentAttempted=false,start='',end='',cashierFilter='all';
-  let offerSelection={},allocationMode='all';const allocationDraft=new Map();
-  const resetOffer=()=>{offerSelection={};allocationMode='all';allocationDraft.clear();};
+  let salesPage=1,salesPageSize=10,approvalFailures=0,approvalLockUntil=0;
+  const offerSelections={discount:{},promo:{}},allocationModes={discount:'all',promo:'all'},allocationDrafts={discount:new Map(),promo:new Map()};
+  function resetOfferType(type){offerSelections[type]={};allocationModes[type]='all';allocationDrafts[type].clear();}
+  const resetOffer=()=>{resetOfferType('discount');resetOfferType('promo');};
   const resetPayment=()=>{cashReceived='';walletProvider='';walletOther='';walletReference='';paymentAttempted=false;};
   const walletInput=()=>({walletProvider,walletOther,walletReference});
-  onSessionReset(()=>{cart.clear();search='';payment='cash';resetPayment();resetOffer();start='';end='';cashierFilter='all';});
+  onSessionReset(()=>{cart.clear();search='';payment='cash';resetPayment();resetOffer();start='';end='';cashierFilter='all';salesPage=1;salesPageSize=10;approvalFailures=0;approvalLockUntil=0;});
   onCartCheck(()=>cart.size>0);
   const permittedSales=s=>scopedSales(s.sales,getActor());
   const filteredSales=s=>filterSales(permittedSales(s),start,end,getActor().role==='owner'?cashierFilter:'all');
   function cartEntries(s){return [...cart].map(([id,line])=>({item:s.items.find(i=>i.id===id),id,quantity:line.quantity,expectedPrice:line.expectedPrice}));}
   const cartInput=()=>[...cart].map(([itemId,l])=>({itemId,quantity:l.quantity,expectedPrice:l.expectedPrice}));
-  const selectionForQuote=()=>({...offerSelection,...(allocationMode==='custom'?{allocations:[...allocationDraft].filter(([,quantity])=>quantity!==''&&Number(quantity)!==0).map(([itemId,quantity])=>({itemId,quantity}))}:{})});
+  const selectionForQuote=()=>Object.fromEntries(['promo','discount'].filter(type=>offerSelections[type].id).map(type=>[type,{...offerSelections[type],...(allocationModes[type]==='custom'?{allocations:[...allocationDrafts[type]].filter(([,quantity])=>quantity!==''&&Number(quantity)!==0).map(([itemId,quantity])=>({itemId,quantity}))}:{})}]));
   const orderQuote=s=>quoteOrder(s,cartInput(),selectionForQuote());
-  function percentageOffer(s){
-    return offerSelection.type==='discount'?discountsOf(s).find(d=>d.active&&d.id===offerSelection.id):offerSelection.type==='promo'?promosOf(s).find(p=>p.active&&p.id===offerSelection.id&&p.reward==='percent'):null;
+  function percentageOffer(s,type){
+    return type==='discount'?discountsOf(s).find(d=>d.active&&d.id===offerSelections.discount.id):promosOf(s).find(p=>p.active&&p.id===offerSelections.promo.id&&p.reward==='percent');
   }
-  function eligibleLines(s,lines,offer){
+  function eligibleLines(lines,offer,type){
     if(!offer)return [];
-    const ids=percentageProductIds(offer,offerSelection.type);
+    const ids=percentageProductIds(offer,type);
     return lines.filter(l=>ids===null||ids.includes(l.id));
   }
-  function allocationControls(s,lines,offer){
-    const eligible=eligibleLines(s,lines,offer),units=eligible.reduce((sum,l)=>sum+l.quantity,0),limit=offer.maxDiscountUnits??null;
-    const custom=allocationMode==='custom',chosen=custom?eligible.reduce((sum,l)=>{const n=Number(allocationDraft.get(l.id)??0);return sum+(Number.isInteger(n)&&n>0?n:0);},0):units;
-    const counts=eligible.map((l,index)=>`<div class="allocation-row"><label for="offer-qty-${index}">${e(l.item?.name||'Unavailable product')}<small>${l.quantity} in order · ${currency(l.expectedPrice)} each</small></label><input id="offer-qty-${index}" class="field allocation-quantity" type="number" inputmode="numeric" min="0" max="${l.quantity}" step="1" data-offer-item="${e(l.id)}" aria-label="Discount quantity for ${e(l.item?.name||'Unavailable product')}" value="${e(allocationDraft.get(l.id)??'0')}"></div>`).join('');
-    return `<div class="allocation-panel"><label for="offer-apply-mode">Apply discount to</label><select id="offer-apply-mode" class="field"><option value="all" ${!custom?'selected':''}>All eligible units</option><option value="custom" ${custom?'selected':''}>Choose product quantities</option></select><p class="offer-help">${units} eligible ${units===1?'unit':'units'} across ${eligible.length} ${eligible.length===1?'product':'products'}.${limit!==null?' Maximum '+limit+' discounted units per order.':''}</p>${custom?`<div class="allocation-list">${counts||'<p class="offer-help">No eligible products in this order.</p>'}</div><p class="offer-help">Enter the quantity for each product; 0 excludes it.</p>`:''}<div class="allocation-summary ${limit!==null&&chosen>limit?'allocation-over':''}" aria-live="polite"><b>${chosen} discounted ${chosen===1?'unit':'units'}</b>${limit!==null?`<span>of max ${limit}</span>`:''}</div></div>`;
+  function allocationControls(s,lines,offer,type){
+    const eligible=eligibleLines(lines,offer,type),units=eligible.reduce((sum,l)=>sum+l.quantity,0),limit=offer.maxDiscountUnits??null,draft=allocationDrafts[type];
+    const custom=allocationModes[type]==='custom',chosen=custom?eligible.reduce((sum,l)=>{const n=Number(draft.get(l.id)??0);return sum+(Number.isInteger(n)&&n>0?n:0);},0):units;
+    const counts=eligible.map((l,index)=>`<div class="allocation-row"><label for="${type}-qty-${index}">${e(l.item?.name||'Unavailable product')}<small>${l.quantity} in order · ${currency(l.expectedPrice)} each</small></label><input id="${type}-qty-${index}" class="field allocation-quantity" type="number" inputmode="numeric" min="0" max="${l.quantity}" step="1" data-offer-type="${type}" data-offer-item="${e(l.id)}" aria-label="${type==='discount'?'Discount':'Promotion'} quantity for ${e(l.item?.name||'Unavailable product')}" value="${e(draft.get(l.id)??'0')}"></div>`).join('');
+    return `<div class="allocation-panel"><label for="${type}-apply-mode">Apply ${type==='discount'?'discount':'promotion'} to</label><select id="${type}-apply-mode" class="field" data-allocation-mode="${type}"><option value="all" ${!custom?'selected':''}>All eligible units</option><option value="custom" ${custom?'selected':''}>Choose product quantities</option></select><p class="offer-help">${units} eligible ${units===1?'unit':'units'} across ${eligible.length} ${eligible.length===1?'product':'products'}.${limit!==null?' Maximum '+limit+' discounted units per order.':''}</p>${custom?`<div class="allocation-list">${counts||'<p class="offer-help">No eligible products in this order.</p>'}</div><p class="offer-help">Enter the quantity for each product; 0 excludes it.</p>`:''}<div class="allocation-summary ${limit!==null&&chosen>limit?'allocation-over':''}" aria-live="polite"><b>${chosen} discounted ${chosen===1?'unit':'units'}</b>${limit!==null?`<span>of max ${limit}</span>`:''}</div></div>`;
   }
   function attemptQuote(s){try{return {quote:orderQuote(s),error:''};}catch(err){return {quote:null,error:cart.size?err.message:''};}}
   function offerControls(s,lines){
     const discounts=discountsOf(s).filter(d=>d.active),promos=promosOf(s).filter(p=>p.active);
-    const selected=offerSelection.type?offerSelection.type+':'+offerSelection.id:'';
-    const activePromo=promos.find(p=>offerSelection.type==='promo'&&p.id===offerSelection.id);
-    const activeDiscount=discounts.find(d=>offerSelection.type==='discount'&&d.id===offerSelection.id);
-    const missing=selected&&!activePromo&&!activeDiscount;
-    const percentage=activeDiscount||activePromo?.reward==='percent'&&activePromo;
-    return `<div class="offer-controls"><label for="order-offer">Discount or promo</label><select class="field" id="order-offer" ${lines.length?'':'disabled'}><option value="">No offer</option>${missing?`<option value="${e(selected)}" selected>Unavailable offer</option>`:''}${discounts.length?`<optgroup label="Discounts">${discounts.map(d=>`<option value="discount:${e(d.id)}" ${selected==='discount:'+d.id?'selected':''}>${e(d.name)} · ${rateText(d.rate)}%</option>`).join('')}</optgroup>`:''}${promos.length?`<optgroup label="Promotions">${promos.map(p=>`<option value="promo:${e(p.id)}" ${selected==='promo:'+p.id?'selected':''}>${e(p.name)}</option>`).join('')}</optgroup>`:''}</select>${activePromo?`<p class="offer-help">${e(promoText(activePromo,s))}</p>${activePromo.trigger==='pax'?`<label for="order-pax">Number of guests (pax)</label><input class="field" id="order-pax" inputmode="numeric" type="number" min="1" max="1000" step="1" value="${e(offerSelection.pax??'')}" placeholder="Enter guest count">`:''}`:''}${activeDiscount?`<p class="offer-help">${e(discountText(activeDiscount,s))}</p>`:''}${percentage?allocationControls(s,lines,percentage):''}${activeDiscount&&['senior','pwd'].includes(activeDiscount.id)?'<p class="offer-help">Confirm eligibility and apply the configured rate only to eligible purchases. VAT exemption is not calculated.</p>':''}</div>`;
+    const discountId=offerSelections.discount.id,promoId=offerSelections.promo.id,
+      activePromo=promos.find(p=>p.id===promoId),activeDiscount=discounts.find(d=>d.id===discountId);
+    const select=(type,title,records,selected,active)=>`<label for="order-${type}">${title}</label><select class="field" id="order-${type}" data-offer-select="${type}" ${lines.length?'':'disabled'}><option value="">No ${type==='promo'?'promotion':'discount'}</option>${selected&&!active?`<option value="${e(selected)}" selected>Unavailable offer</option>`:''}${records.map(o=>`<option value="${e(o.id)}" ${o.id===selected?'selected':''}>${e(o.name)}${type==='discount'?' · '+rateText(o.rate)+'%':''}</option>`).join('')}</select>`;
+    return `<div class="offer-controls"><div class="offer-section">${select('promo','Promotion',promos,promoId,activePromo)}${activePromo?`<p class="offer-help">${e(promoText(activePromo,s))}</p>${activePromo.trigger==='pax'?`<label for="order-pax">Number of guests (pax)</label><input class="field" id="order-pax" inputmode="numeric" type="number" min="1" max="1000" step="1" value="${e(offerSelections.promo.pax??'')}" placeholder="Enter guest count">`:''}${activePromo.reward==='percent'?allocationControls(s,lines,activePromo,'promo'):''}`:''}</div><div class="offer-section">${select('discount','Discount',discounts,discountId,activeDiscount)}${activeDiscount?`<p class="offer-help">${e(discountText(activeDiscount,s))}</p>${allocationControls(s,lines,activeDiscount,'discount')}${['senior','pwd'].includes(activeDiscount.id)?'<p class="offer-help">Confirm eligibility and apply the configured rate only to eligible purchases. VAT exemption is not calculated.</p>':''}`:''}</div>${activePromo?.reward==='percent'&&activeDiscount?'<p class="offer-help">Promotion pricing is applied first; the discount is calculated on the remaining eligible amount.</p>':''}</div>`;
   }
-  function priceTotals(q){return q?.discountTotal?`<div class="price-adjustments"><div><span>Subtotal</span><b>${currency(q.subtotal)}</b></div><div><span>${e(q.offer?.name||'Discount')}</span><b>−${currency(q.discountTotal)}</b></div></div>`:'';}
+  function priceTotals(q){
+    if(!q?.discountTotal)return '';
+    const row=(name,total)=>`<div><span>${e(name)}</span><b>−${currency(total)}</b></div>`;
+    const reductions=q.offers?(q.offers.promo?row(q.offers.promo.name,q.promoTotal):'')+(q.offers.discount?row(q.offers.discount.name,q.customerDiscountTotal):''):row(q.offer?.name||'Discount',q.discountTotal);
+    return `<div class="price-adjustments"><div><span>Subtotal</span><b>${currency(q.subtotal)}</b></div>${reductions}</div>`;
+  }
   const giftLines=q=>q?.lines.filter(l=>l.free).map(l=>`<div class="gift-line"><div><b>${e(l.name)}</b><small>${l.quantity} × ${currency(l.price)}</small></div><strong>FREE</strong></div>`).join('')||'';
 
   function add(id){
@@ -102,14 +108,22 @@ export function installCheckout(ctx){
     if(item.archived)throw new Error('This product is archived.');
     if(next>MAX_STOCK)throw new Error('Maximum order quantity reached.');
     if(tracksStock(item)&&next>item.stock)throw new Error('There is not enough available stock.');
-    cart.set(id,{quantity:next,expectedPrice:item.price});render();
+    cart.set(id,{quantity:next,expectedPrice:item.price});render();alert(item.name+' added · '+next+' in order.');
   }
   const walletDetails=sale=>sale.paymentMethod==='ewallet'?'<div class="total-line payment-detail">Provider <b>'+e(sale.walletProvider||'Not recorded')+'</b></div><div class="total-line payment-detail">Reference <b>'+e(sale.walletReference||'Not recorded')+'</b></div>':'';
-  const discountDetail=l=>l.discountedQuantity>0?`<small class="payment-provider">${l.discountedQuantity} discounted · −${currency(l.discount)}</small>`:'';
-  const selectedDiscountLines=q=>q.lines.filter(l=>l.discountedQuantity>0).map(l=>`<div class="confirmation-allocation"><span>${e(l.name)} · ${l.discountedQuantity} discounted</span><b>−${currency(l.discount)}</b></div>`).join('');
+  function lineReductions(l){
+    if(l.free)return [];
+    if(l.customerDiscountedQuantity!==undefined||l.promoDiscountedQuantity!==undefined)return [
+      ...(l.promoDiscountedQuantity>0?[{label:l.promoDiscountedQuantity+' promo units',amount:l.promoDiscount}]:[]),
+      ...(l.customerDiscountedQuantity>0?[{label:l.customerDiscountedQuantity+' discounted',amount:l.customerDiscount}]:[])
+    ];
+    return l.discountedQuantity>0?[{label:l.discountedQuantity+' discounted',amount:l.discount}]:[];
+  }
+  const discountDetail=l=>lineReductions(l).map(r=>`<small class="payment-provider">${r.label} · −${currency(r.amount)}</small>`).join('');
+  const selectedDiscountLines=q=>q.lines.flatMap(l=>lineReductions(l).map(r=>`<div class="confirmation-allocation"><span>${e(l.name)} · ${r.label}</span><b>−${currency(r.amount)}</b></div>`)).join('');
   function saleDialog(sale){
     const rows=sale.lines.map(l=>`<tr><td>${e(l.name)}${l.free?' (promo gift)':''}${discountDetail(l)}</td><td>${l.quantity}</td><td class="right">${l.free?'FREE':currency(l.subtotal)}</td></tr>`).join('');
-    openDialog('Sale #'+sale.number,`<p class="subtle">${e(dateText(sale.createdAt))} · ${PAYMENT_LABELS[sale.paymentMethod]}</p><p class="sale-cashier-label">Cashier: <b>${e(cashierLabel(sale))}</b></p>${walletDetails(sale)}<div class="table-wrap" style="margin-top:14px"><table class="sale-detail"><thead><tr><th>Item</th><th>Qty</th><th class="right">Subtotal</th></tr></thead><tbody>${rows}</tbody></table></div>${priceTotals(sale)}<div class="total-line">Total <strong>${currency(sale.total)}</strong></div><div class="total-line">Received <b>${currency(sale.received)}</b></div><div class="total-line">Change <b>${currency(sale.change)}</b></div>`,'Done',async()=>{});
+    openDialog('Sale #'+sale.number,`<p class="subtle">${e(dateText(sale.createdAt))} · ${PAYMENT_LABELS[sale.paymentMethod]}</p><p class="sale-cashier-label">Cashier: <b>${e(cashierLabel(sale))}</b></p>${sale.voidedAt?`<p class="settings-warning"><b>Voided by ${e(sale.voidedByName)}</b> · ${e(dateText(sale.voidedAt))}<br>${e(sale.voidReason)}${sale.approvedByName?'<br>Approved by '+e(sale.approvedByName):''}</p>`:''}${walletDetails(sale)}<div class="table-wrap" style="margin-top:14px"><table class="sale-detail"><thead><tr><th>Item</th><th>Qty</th><th class="right">Subtotal</th></tr></thead><tbody>${rows}</tbody></table></div>${priceTotals(sale)}<div class="total-line">Total <strong>${currency(sale.total)}</strong></div><div class="total-line">Received <b>${currency(sale.received)}</b></div><div class="total-line">Change <b>${currency(sale.change)}</b></div>`,'Done',async()=>{});
   }
   function paymentPreview(total,enabled=true){
     if(!enabled)return {label:payment==='cash'?'Change':'Amount recorded',value:'—',error:''};
@@ -148,21 +162,41 @@ export function installCheckout(ctx){
   });
   register('sales','Sales','▧',s=>{
     let filtered=[];let invalid=false;try{filtered=filteredSales(s);}catch{invalid=true;}
-    const stats=summarize(filtered);
+    const stats=summarize(filtered),paged=paginateSales(filtered,salesPage,salesPageSize);salesPage=paged.page;
     const owner=getActor().role==='owner';
     const accountFilter=owner?`<div class="filter-field cashier-filter"><label for="sales-cashier">Cashier</label><select class="field" id="sales-cashier"><option value="all" ${cashierFilter==='all'?'selected':''}>All cashiers</option><option value="unassigned" ${cashierFilter==='unassigned'?'selected':''}>Unassigned (older sales)</option>${accountsOf(s).map(a=>`<option value="${e(a.id)}" ${cashierFilter===a.id?'selected':''}>${e(a.name)}${a.active?'':' (disabled)'}</option>`).join('')}</select></div>`:'';
     const filters=`<div class="toolbar sales-filters"><div class="date-range"><div class="filter-field"><label for="sales-start">From</label><input type="date" id="sales-start" value="${e(start)}"></div><div class="filter-field"><label for="sales-end">To</label><input type="date" id="sales-end" value="${e(end)}"></div>${accountFilter}${button('Clear filters','clear-sales-filter')}</div><div class="actions export-actions">${button('Sales CSV','export-sales',invalid?'disabled':'','primary')}${button('Item detail CSV','export-detail',invalid?'disabled':'','secondary')}</div></div>`;
-    const table=filtered.length?`<div class="table-wrap"><table class="table"><thead><tr><th>Order</th><th>Date</th><th>Items</th><th>Payment</th><th>Cashier</th><th>Total</th><th>Details</th></tr></thead><tbody>${[...filtered].reverse().map(sale=>`<tr><td class="item-name">#${sale.number}</td><td>${e(dateText(sale.createdAt))}</td><td>${sale.lines.reduce((n,l)=>n+l.quantity,0)}</td><td>${PAYMENT_LABELS[sale.paymentMethod]}${sale.paymentMethod==='ewallet'&&sale.walletProvider?'<small class="payment-provider">'+e(sale.walletProvider)+'</small>':''}</td><td class="sale-cashier">${e(cashierLabel(sale))}</td><td class="mono">${currency(sale.total)}${sale.offer?'<small class="payment-provider">'+e(sale.offer.name)+'</small>':''}</td><td>${button('View','view-sale','data-id="'+e(sale.id)+'"','tiny secondary')}</td></tr>`).join('')}</tbody></table></div>`:empty(invalid?'Invalid date range':'No sales in this period',invalid?'The start date must be before or equal to the end date.':'Completed orders will appear here.');
-    return heading('Sales history',owner?'Review transactions by cashier and export records.':'Review and export your own completed transactions.',button('View expenses','navigate','data-page="expenses"','secondary'))+`<div class="cards"><div class="metric"><span>Net sales</span><strong>${currency(stats.gross)}</strong></div><div class="metric"><span>Transactions</span><strong>${stats.orders}</strong></div><div class="metric"><span>Units sold</span><strong>${stats.units}</strong></div></div><div class="panel">${filters}${table}</div>`;
+    const table=filtered.length?`<div class="table-wrap sales-table-wrap"><table class="table sales-table"><thead><tr><th>Order</th><th>Date</th><th>Items</th><th>Payment</th><th>Cashier</th><th>Total</th><th>Status</th><th>Actions</th></tr></thead><tbody>${paged.rows.map(sale=>`<tr><td class="item-name sales-order-number">#${sale.number}</td><td data-label="Date" class="sales-date">${e(dateText(sale.createdAt))}</td><td data-label="Items">${sale.lines.reduce((n,l)=>n+l.quantity,0)}</td><td data-label="Payment">${PAYMENT_LABELS[sale.paymentMethod]}${sale.paymentMethod==='ewallet'&&sale.walletProvider?'<small class="payment-provider">'+e(sale.walletProvider)+'</small>':''}</td><td data-label="Cashier" class="sale-cashier">${e(cashierLabel(sale))}</td><td data-label="Total" class="mono">${currency(sale.total)}${offerLabel(sale)?'<small class="payment-provider">'+e(offerLabel(sale))+'</small>':''}</td><td class="sales-status"><span class="badge ${sale.voidedAt?'warn':''}">${sale.voidedAt?'Voided':'Completed'}</span></td><td class="sales-actions-cell"><div class="actions sales-row-actions">${button('View','view-sale','data-id="'+e(sale.id)+'"','tiny secondary')}${sale.voidedAt?'':button('Void','void-sale','data-id="'+e(sale.id)+'"','tiny danger')}</div></td></tr>`).join('')}</tbody></table></div>`:empty(invalid?'Invalid date range':'No sales in this period',invalid?'The start date must be before or equal to the end date.':'Completed orders will appear here.');
+    const pagination=filtered.length?`<div class="sales-pagination"><span class="subtle">Showing ${paged.from}–${paged.to} of ${paged.total} orders</span><div class="pagination-controls"><label for="sales-page-size">Rows</label><select class="field" id="sales-page-size">${[10,20,50].map(n=>`<option value="${n}" ${n===salesPageSize?'selected':''}>${n}</option>`).join('')}</select>${button('Previous','previous-sales-page',paged.page===1?'disabled':'','tiny secondary')}<span>Page ${paged.page} / ${paged.pages}</span>${button('Next','next-sales-page',paged.page>=paged.pages?'disabled':'','tiny secondary')}</div></div>`:'';
+    return heading('Sales history',owner?'Review transactions by cashier and export records.':'Review and export your own completed transactions.',button('View expenses','navigate','data-page="expenses"','secondary'))+`<div class="cards"><div class="metric"><span>Net sales</span><strong>${currency(stats.gross)}</strong></div><div class="metric"><span>Transactions</span><strong>${stats.orders}</strong></div><div class="metric"><span>Units sold</span><strong>${stats.units}</strong></div></div><div class="panel">${filters}${table}${pagination}</div>`;
   });
-  anyAction('clear-sales-filter',()=>{start='';end='';cashierFilter='all';render();alert('Sales filters cleared.');});
-  registerAction('view-cashier-sales',b=>{cashierFilter=b.dataset.id;start='';end='';navigateTo('sales');});
+  anyAction('clear-sales-filter',()=>{start='';end='';cashierFilter='all';salesPage=1;render();alert('Sales filters cleared.');});
+  registerAction('view-cashier-sales',b=>{cashierFilter=b.dataset.id;start='';end='';salesPage=1;navigateTo('sales');});
   const exportData=detail=>{const filtered=filteredSales(getState());downloadText(salesCsv(filtered,detail),'sukli-'+(detail?'item-sales':'sales')+'-'+(start||'all')+'-to-'+(end||'all')+'.csv');alert('CSV export prepared ('+filtered.length+' sales).');};
   anyAction('export-sales',()=>exportData(false));
   anyAction('export-detail',()=>exportData(true));
-  document.addEventListener('change',event=>{if(event.target.id==='sales-start'){start=event.target.value;render();}else if(event.target.id==='sales-end'){end=event.target.value;render();}else if(event.target.id==='sales-cashier'){cashierFilter=event.target.value;render();}});
+  document.addEventListener('change',event=>{if(event.target.id==='sales-start'){start=event.target.value;salesPage=1;render();}else if(event.target.id==='sales-end'){end=event.target.value;salesPage=1;render();}else if(event.target.id==='sales-cashier'){cashierFilter=event.target.value;salesPage=1;render();}});
+  document.addEventListener('change',event=>{if(event.target.id==='sales-page-size'){const size=Number(event.target.value);if([10,20,50].includes(size)){salesPageSize=size;salesPage=1;render();}}});
+  anyAction('previous-sales-page',()=>{salesPage=Math.max(1,salesPage-1);render();});
+  anyAction('next-sales-page',()=>{salesPage++;render();});
+  anyAction('void-sale',async b=>{
+    const latest=await readState(),sale=permittedSales(latest).find(s=>s.id===b.dataset.id);
+    if(!sale||sale.voidedAt)throw new Error('This order is not available to void.');
+    const actor=getActor(),approvalNeeded=actor.role==='cashier'&&requiresOwnerApproval(latest);
+    openDialog('Void order #'+sale.number+'?',`<p>Void this completed order for ${currency(sale.total)}? The original sale is retained for audit, excluded from sales totals, and originally deducted stock is restored.</p><p class="settings-warning">Return or verify payment and stock separately. Sukli does not issue refunds or reverse e-wallet/card payments.</p>`+
+      field('Reason for voiding','reason','',{required:true,max:200})+
+      (approvalNeeded?field('Owner PIN','ownerPin','',{required:true,type:'password',max:12,attrs:'inputmode="numeric" autocomplete="off" pattern="[0-9]{6,12}"',hint:'Ask the owner to enter their PIN.'}):''),'Void order',async data=>{
+      let approval=null;
+      if(approvalNeeded){
+        if(Date.now()<approvalLockUntil)throw new Error('Too many incorrect PINs. Try again in '+Math.ceil((approvalLockUntil-Date.now())/1000)+' seconds.');
+        try{approval=await authorizeVoid(await readState(),actor.id,sale.id,data.ownerPin);approvalFailures=0;}
+        catch(err){if(err.message.includes('Incorrect owner PIN')){approvalFailures++;if(approvalFailures>=5){approvalLockUntil=Date.now()+30000;approvalFailures=0;}}throw err;}
+      }
+      await mutate(s=>voidSale(s,actor.id,sale.id,data.reason,approval),'Order #'+sale.number+' voided. Recorded stock and sales totals updated.','any');
+    });
+  });
   anyAction('cart-add',b=>add(b.dataset.id));
-  anyAction('cart-minus',b=>{const id=b.dataset.id,l=cart.get(id);if(!l)return;if(l.quantity<=1){cart.delete(id);allocationDraft.delete(id);}else{l.quantity--;if(Number(allocationDraft.get(id))>l.quantity)allocationDraft.set(id,String(l.quantity));}if(!cart.size){resetPayment();resetOffer();}render();});
+  anyAction('cart-minus',b=>{const id=b.dataset.id,l=cart.get(id);if(!l)return;if(l.quantity<=1){cart.delete(id);for(const draft of Object.values(allocationDrafts))draft.delete(id);}else{l.quantity--;for(const draft of Object.values(allocationDrafts))if(Number(draft.get(id))>l.quantity)draft.set(id,String(l.quantity));}if(!cart.size){resetPayment();resetOffer();}render();});
   anyAction('clear-cart',()=>{cart.clear();resetPayment();resetOffer();render();alert('Order cleared.');});
   anyAction('view-sale',b=>{const sale=permittedSales(getState()).find(s=>s.id===b.dataset.id);if(!sale)throw new Error('This transaction is not available to your account.');saleDialog(sale);});
   anyAction('suggest-cash',b=>{
@@ -185,18 +219,19 @@ export function installCheckout(ctx){
     });
   });
   document.addEventListener('change',event=>{
-    if(event.target.id==='order-offer'){
-      const [type,id]=event.target.value.split(':');resetOffer();offerSelection=type?{type,id,pax:''}:{};
-      resetPayment();render();document.querySelector('#order-offer')?.focus();
+    const offerType=event.target.dataset.offerSelect,modeType=event.target.dataset.allocationMode;
+    if(offerType&&Object.hasOwn(offerSelections,offerType)){
+      const id=event.target.value;resetOfferType(offerType);offerSelections[offerType]=id?{id,pax:''}:{};
+      resetPayment();render();document.getElementById('order-'+offerType)?.focus();
     }
-    if(event.target.id==='offer-apply-mode'){
-      allocationMode=event.target.value==='custom'?'custom':'all';allocationDraft.clear();
-      if(allocationMode==='custom'){
-        const s=getState(),offer=percentageOffer(s),eligible=eligibleLines(s,cartEntries(s),offer);
+    if(modeType&&Object.hasOwn(allocationModes,modeType)){
+      allocationModes[modeType]=event.target.value==='custom'?'custom':'all';const draft=allocationDrafts[modeType];draft.clear();
+      if(allocationModes[modeType]==='custom'){
+        const s=getState(),offer=percentageOffer(s,modeType),eligible=eligibleLines(cartEntries(s),offer,modeType);
         const count=eligible.reduce((sum,l)=>sum+l.quantity,0);
-        if(offer&&(offer.maxDiscountUnits==null||count<=offer.maxDiscountUnits))for(const l of eligible)allocationDraft.set(l.id,String(l.quantity));
+        if(offer&&(offer.maxDiscountUnits==null||count<=offer.maxDiscountUnits))for(const l of eligible)draft.set(l.id,String(l.quantity));
       }
-      resetPayment();render();document.querySelector('#offer-apply-mode')?.focus();
+      resetPayment();render();document.getElementById(modeType+'-apply-mode')?.focus();
     }
     if(event.target.id==='order-payment'){payment=event.target.value;resetPayment();render();document.querySelector('#order-payment')?.focus();}
     if(event.target.id==='order-wallet'){walletProvider=event.target.value;walletOther='';render();document.querySelector('#order-wallet')?.focus();}
@@ -204,8 +239,8 @@ export function installCheckout(ctx){
   document.addEventListener('input',event=>{
     if(event.target.id==='order-pax'||event.target.matches('.allocation-quantity')){
       const id=event.target.id;
-      if(id==='order-pax')offerSelection.pax=event.target.value;
-      else allocationDraft.set(event.target.dataset.offerItem,event.target.value);
+      if(id==='order-pax')offerSelections.promo.pax=event.target.value;
+      else allocationDrafts[event.target.dataset.offerType]?.set(event.target.dataset.offerItem,event.target.value);
       resetPayment();render();document.getElementById(id)?.focus();return;
     }
     if(event.target.id==='order-cash')cashReceived=event.target.value;

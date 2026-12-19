@@ -77,5 +77,5 @@ test('rounded percentage splits reconcile to the exact total and old sales expor
   const q=quoteOrder(s,[{itemId:'small',quantity:1,expectedPrice:5},{itemId:'tiny',quantity:1,expectedPrice:5}],{type:'discount',id:'ten'});
   assert.equal(q.discountTotal,1);assert.equal(q.lines.reduce((n,l)=>n+l.subtotal,0),q.total);assert.equal(q.total,9);
   const old={number:1,day:'2026-12-19',createdAt:'2026-12-19',paymentMethod:'cash',total:100,received:100,change:0,lines:[{name:'Old',price:100,quantity:1,subtotal:100}]};
-  assert.match(salesCsv([old]),/0\.00,1\.00,,,\r\n/);
+  assert.match(salesCsv([old]),/0\.00,1\.00,,,,,,,,completed,,,,,1\.00\r\n/);
 });

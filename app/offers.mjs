@@ -1,3 +1,4 @@
+import {requiresOwnerApproval,setVoidPolicy} from './sale-voids.mjs';
 import {cleanText,integer,getItem,tracksStock,MAX_STOCK,currency} from './core.mjs';
 
 const defaults=[{id:'senior',name:'Senior',rate:1000,active:false},{id:'pwd',name:'PWD',rate:1000,active:false}];
@@ -61,7 +62,9 @@ export function savePromo(s,input,id=crypto.randomUUID()){
   if(input.reward==='percent'&&(!['all','selected','qualifying'].includes(rewardScope)||(rewardScope==='qualifying'&&input.trigger!=='item')))throw new Error('Choose eligible products for this promotion.');
   const eligibleItemIds=rewardScope==='selected'?productIds(s,input.eligibleItemIds??existing?.eligibleItemIds,'eligible product'):null;
   const maxDiscountUnits=input.reward==='percent'?unitCap(input.maxDiscountUnits===undefined?existing?.maxDiscountUnits:input.maxDiscountUnits):null;
-  const record={id:existing?.id??id,name,trigger:input.trigger,minimum,itemId,itemIds,reward:input.reward,rate,rewardScope,eligibleItemIds,maxDiscountUnits,giftItemId,giftQuantity,active:input.active===true};
+  const giftRepeat=input.reward==='gift'&&input.trigger==='item'?(input.giftRepeat??existing?.giftRepeat??'per-group'):'once';
+  if(!['per-group','once'].includes(giftRepeat))throw new Error('Choose how often to grant the free product.');
+  const record={id:existing?.id??id,name,trigger:input.trigger,minimum,itemId,itemIds,reward:input.reward,rate,rewardScope,eligibleItemIds,maxDiscountUnits,giftItemId,giftQuantity,giftRepeat,active:input.active===true};
   s.promos=replace(list,record);return record;
 }
 export function setOfferActive(s,type,id,active){
@@ -87,7 +90,7 @@ function snapshot(item,quantity,free=false){
   return {itemId:item.id,name:item.name,sku:item.sku,category:item.category,price:item.price,quantity,grossSubtotal,discount:free?grossSubtotal:0,subtotal:free?0:grossSubtotal,free};
 }
 function allocateDiscount(lines,offer,type,selection){
-  const eligibleIds=percentageProductIds(offer,type),eligible=lines.filter(l=>eligibleIds===null||eligibleIds.includes(l.itemId));
+  const eligibleIds=percentageProductIds(offer,type),eligible=lines.filter(l=>!l.free&&(eligibleIds===null||eligibleIds.includes(l.itemId)));
   const allowed=new Map(eligible.map(l=>[l.itemId,l]));
   let requested=selection.allocations;
   if(requested!==undefined&&selection.itemId)throw new Error('Choose only one discount selection method.');
@@ -104,12 +107,20 @@ function allocateDiscount(lines,offer,type,selection){
   const units=safeSum([...counts.values()]);
   if(offer.maxDiscountUnits!=null&&units>offer.maxDiscountUnits)throw new Error('This offer allows at most '+offer.maxDiscountUnits+' discounted units. Choose quantities within the limit.');
   // Canonical cart order keeps cumulative centavo rounding and confirmation snapshots deterministic.
-  const allocations=lines.filter(l=>counts.has(l.itemId)).map(l=>({itemId:l.itemId,quantity:counts.get(l.itemId)}));
+  const allocations=eligible.filter(l=>counts.has(l.itemId)).map(l=>({itemId:l.itemId,quantity:counts.get(l.itemId)}));
   let base=0,allocated=0;
   for(const line of lines){
-    line.discountedQuantity=counts.get(line.itemId)??0;
-    base=safeSum([base,line.price*line.discountedQuantity]);
-    const next=percent(base,offer.rate);line.discount=next-allocated;line.subtotal=line.grossSubtotal-line.discount;allocated=next;
+    if(line.free)continue;
+    const count=counts.get(line.itemId)??0;
+    // Apply the promo first. Discounted units of the same SKU overlap first.
+    // Allocate the existing promo reduction proportionally to the overlapping units.
+    const promoQty=line.promoDiscountedQuantity??0,overlap=Math.min(count,promoQty);
+    const previous=type==='discount'&&overlap?Number((BigInt(line.promoDiscount)*BigInt(overlap)*2n+BigInt(promoQty))/(BigInt(promoQty)*2n)):0;
+    base=safeSum([base,line.price*count-previous]);
+    const next=percent(base,offer.rate),reduction=next-allocated;allocated=next;
+    if(type==='promo'){line.promoDiscountedQuantity=count;line.promoDiscount=reduction;line.discountedQuantity=count;}
+    else{line.customerDiscountedQuantity=count;line.customerDiscount=reduction;line.discountedQuantity=count;}
+    line.discount=(line.promoDiscount??0)+(line.customerDiscount??0);line.subtotal=line.grossSubtotal-line.discount;
   }
   return allocations;
 }
@@ -124,32 +135,41 @@ export function quoteOrder(s,inputs,selection={}){
     if(item.price!==line.expectedPrice)throw new Error(item.name+' price changed. Refresh the order.');
     return snapshot(item,qty);
   });
-  let offer=null;
-  if(selection.type==='discount'){
-    const d=discountsOf(s).find(x=>x.id===selection.id&&x.active);
-    if(!d)throw new Error('This discount is no longer available.');
-    const allocations=allocateDiscount(lines,d,'discount',selection);
-    offer={type:'discount',id:d.id,name:d.name,rate:d.rate,eligibleItemIds:d.eligibleItemIds??null,maxDiscountUnits:d.maxDiscountUnits??null,allocations,eligibleItemId:selection.itemId||null,eligibleQuantity:selection.itemId?allocations[0].quantity:null};
-  }else if(selection.type==='promo'){
-    const p=promosOf(s).find(x=>x.id===selection.id&&x.active);
+  // Legacy callers can still pass a single {type,id,...} selection.
+  if(selection.type&&!['discount','promo'].includes(selection.type))throw new Error('Select a valid discount or promotion.');
+  const discountSelection=selection.type==='discount'?selection:selection.discount,
+    promoSelection=selection.type==='promo'?selection:selection.promo;
+  let discount=null,promo=null;
+  if(promoSelection){
+    const p=promosOf(s).find(x=>x.id===promoSelection.id&&x.active);
     if(!p)throw new Error('This promotion is no longer available.');
-    let pax=null;
+    let pax=null,groups=1;
     if(p.trigger==='pax'){
-      pax=integer(selection.pax,1,1000,'Number of guests');
+      pax=integer(promoSelection.pax,1,1000,'Number of guests');
       if(pax<p.minimum)throw new Error('This promo requires at least '+p.minimum+' guests.');
     }else{
       const ids=qualifyingProductIds(p),qualifyingUnits=safeSum(lines.filter(l=>ids.includes(l.itemId)).map(l=>l.quantity));
       if(qualifyingUnits<p.minimum)throw new Error('This promo requires '+p.minimum+' qualifying units ('+productNames(s,ids)+') in the order.');
+      groups=Math.floor(qualifyingUnits/p.minimum);
     }
-    let allocations;
-    if(p.reward==='percent')allocations=allocateDiscount(lines,p,'promo',selection);
+    let allocations,giftCount=0;
+    if(p.reward==='percent')allocations=allocateDiscount(lines,p,'promo',promoSelection);
     else{
-      if(selection.allocations!==undefined||selection.itemId)throw new Error('A free-product promotion does not use discounted quantities.');
+      if(promoSelection.allocations!==undefined||promoSelection.itemId)throw new Error('A free-product promotion does not use discounted quantities.');
       const gift=activeItem(s,p.giftItemId,'free product');
-      lines.push(snapshot(gift,p.giftQuantity,true));
+      giftCount=p.giftQuantity*(p.trigger==='item'&&p.giftRepeat!=='once'?groups:1);
+      if(!Number.isSafeInteger(giftCount)||giftCount>MAX_STOCK)throw new Error('The earned free product quantity exceeds the order limit.');
+      const freeLine=snapshot(gift,giftCount,true);freeLine.promoDiscount=freeLine.discount;lines.push(freeLine);
     }
-    offer={type:'promo',...p,pax,...(allocations?{allocations}:{})};
-  }else if(selection.type)throw new Error('Select a valid discount or promotion.');
+    promo={type:'promo',...p,pax,...(allocations?{allocations}:{awardedGiftQuantity:giftCount})};
+  }
+  if(discountSelection){
+    const d=discountsOf(s).find(x=>x.id===discountSelection.id&&x.active);
+    if(!d)throw new Error('This discount is no longer available.');
+    const allocations=allocateDiscount(lines,d,'discount',discountSelection);
+    discount={type:'discount',id:d.id,name:d.name,rate:d.rate,eligibleItemIds:d.eligibleItemIds??null,maxDiscountUnits:d.maxDiscountUnits??null,allocations,eligibleItemId:discountSelection.itemId||null,eligibleQuantity:discountSelection.itemId?allocations[0].quantity:null};
+  }
+  const offer=discount||promo,offers={discount,promo};
   const quantities=new Map();
   for(const l of lines)quantities.set(l.itemId,(quantities.get(l.itemId)||0)+l.quantity);
   for(const [id,qty] of quantities){
@@ -159,7 +179,7 @@ export function quoteOrder(s,inputs,selection={}){
   }
   const subtotal=safeSum(lines.map(l=>l.grossSubtotal)),discountTotal=safeSum(lines.map(l=>l.discount)),total=subtotal-discountTotal;
   if(total<=0)throw new Error('The order must have a positive amount due.');
-  return {lines,offer,subtotal,discountTotal,total,quantities:[...quantities]};
+  return {lines,offer,offers,subtotal,discountTotal,promoTotal:safeSum(lines.map(l=>l.promoDiscount??0)),customerDiscountTotal:safeSum(lines.map(l=>l.customerDiscount??0)),total,quantities:[...quantities]};
 }
 const productNames=(s,ids)=>ids.map(id=>s.items.find(x=>x.id===id)?.name||'Unavailable product').join(', ');
 const scopeText=(s,ids)=>ids===null?'all products':productNames(s,ids);
@@ -167,15 +187,15 @@ const limitText=o=>o.maxDiscountUnits==null?'':' · max '+o.maxDiscountUnits+' d
 export function discountText(d,s){return rateText(d.rate)+'% off · '+scopeText(s,percentageProductIds(d,'discount'))+limitText(d);}
 export function promoText(p,s){
   const trigger=p.trigger==='pax'?p.minimum+'+ guests':p.minimum+'+ units across '+productNames(s,qualifyingProductIds(p));
-  return trigger+' → '+(p.reward==='percent'?rateText(p.rate)+'% off · '+scopeText(s,percentageProductIds(p,'promo'))+limitText(p):p.giftQuantity+' × '+productNames(s,[p.giftItemId])+' free');
+  return trigger+' → '+(p.reward==='percent'?rateText(p.rate)+'% off · '+scopeText(s,percentageProductIds(p,'promo'))+limitText(p):p.giftQuantity+' × '+productNames(s,[p.giftItemId])+' free'+(p.trigger==='item'&&p.giftRepeat!=='once'?' per qualifying group':' once per order'));
 }
 export function installOffers(ctx){
-  const {register,registerAction,heading,button,field,empty,e,mutate,openDialog,getState}=ctx;
+  const {register,registerAction,heading,button,field,empty,e,mutate,openDialog,getState,getActor}=ctx;
   const attrs=(type,id)=>'data-type="'+e(type)+'" data-id="'+e(id)+'"';
   const options=(items,selected)=>'<option value="">Choose product</option>'+items.map(i=>'<option value="'+e(i.id)+'" '+(selected===i.id?'selected':'')+'>'+e(i.name)+' · '+currency(i.price)+(i.archived?' (archived)':'')+'</option>').join('');
   const card=(x,type,desc)=>`<article class="offer-card"><div><h4>${e(x.name)}</h4><p>${e(desc)}</p></div><span class="badge ${x.active?'':'muted-badge'}">${x.active?'Active':'Disabled'}</span><div class="actions">${button('Edit','edit-offer',attrs(type,x.id),'secondary')}${button(x.active?'Disable':'Enable','toggle-offer',attrs(type,x.id),'secondary')}</div></article>`;
   register('settings','Settings','⚙',s=>heading('Settings','Manage business offers and workspace settings.')+
-    `<div class="settings-links">${button('Inventory →','navigate','data-page="inventory"','secondary')}${button('Cashiers →','navigate','data-page="team"','secondary')}${button('Expenses →','navigate','data-page="expenses"','secondary')}</div><section class="panel settings-panel"><div class="panel-heading"><div><h3>Discounts</h3><p class="subtle">Choose which discounts cashiers may apply.</p></div>${button('+ Add discount','add-discount','','primary')}</div><p class="settings-warning">Senior and PWD presets start at a custom 10%, disabled until reviewed. Philippine statutory rates and VAT rules vary by eligible purchase; configure the applicable amount before enabling. Sukli does not calculate statutory VAT exemption or verify eligibility.</p><div class="offer-list">${discountsOf(s).map(d=>card(d,'discount',discountText(d,s))).join('')}</div></section><section class="panel settings-panel"><div class="panel-heading"><div><h3>Promotions</h3><p class="subtle">Set qualifying guests or items and a reward.</p></div>${button('+ Add promo','add-promo','','primary')}</div><div class="offer-list">${promosOf(s).length?promosOf(s).map(p=>card(p,'promo',promoText(p,s))).join(''):empty('No promotions yet','Create a percentage offer or a free-product reward.')}</div></section>`);
+    `<div class="settings-links">${button('Inventory →','navigate','data-page="inventory"','secondary')}${button('Cashiers →','navigate','data-page="team"','secondary')}${button('Expenses →','navigate','data-page="expenses"','secondary')}</div><section class="panel settings-panel"><div class="panel-heading"><div><h3>Order security</h3><p class="subtle">Owner approval for voiding completed orders</p></div>${button('Edit','edit-void-policy','','secondary')}</div><p><b>${requiresOwnerApproval(s)?'Owner approval required':'Owner approval not required'}</b></p><p class="subtle">Cashiers can void their own orders. Voids retain an audit record and restore originally deducted stock.</p></section><section class="panel settings-panel"><div class="panel-heading"><div><h3>Discounts</h3><p class="subtle">Choose which discounts cashiers may apply.</p></div>${button('+ Add discount','add-discount','','primary')}</div><p class="settings-warning">Senior and PWD presets start at a custom 10%, disabled until reviewed. Philippine statutory rates and VAT rules vary by eligible purchase; configure the applicable amount before enabling. Sukli does not calculate statutory VAT exemption or verify eligibility.</p><div class="offer-list">${discountsOf(s).map(d=>card(d,'discount',discountText(d,s))).join('')}</div></section><section class="panel settings-panel"><div class="panel-heading"><div><h3>Promotions</h3><p class="subtle">Set qualifying guests or items and a reward.</p></div>${button('+ Add promo','add-promo','','primary')}</div><div class="offer-list">${promosOf(s).length?promosOf(s).map(p=>card(p,'promo',promoText(p,s))).join(''):empty('No promotions yet','Create a percentage offer or a free-product reward.')}</div></section>`);
   const selectedProducts=(data,prefix)=>Object.entries(data).filter(([key])=>key.startsWith(prefix+'-')).map(([,id])=>id);
   function productPicker(s,prefix,label,selected=[]){
     const products=s.items.filter(i=>!i.archived||selected.includes(i.id));
@@ -219,7 +239,7 @@ export function installOffers(ctx){
       field('Discount (%)','rate',p?.rate?rateText(p.rate):'10',{attrs:'inputmode="decimal"'})+
       `<div class="form-group"><label for="promo-reward-scope">Discount eligible products</label><select id="promo-reward-scope" class="field" name="rewardScope"><option value="all" ${rewardScope==='all'?'selected':''}>All products</option><option value="qualifying" ${rewardScope==='qualifying'?'selected':''}>Qualifying products</option><option value="selected" ${rewardScope==='selected'?'selected':''}>Selected products</option></select></div>`+
       productPicker(s,'promo-eligible','Select discount eligible products',p?.eligibleItemIds??[])+capField(p)+
-      `</div><div id="promo-gift-fields"><div class="form-group"><label for="promo-gift">Free product</label><select id="promo-gift" name="giftItemId" class="field">${options(products,p?.giftItemId)}</select></div>${field('Free quantity','giftQuantity',p?.giftQuantity||1,{type:'number',attrs:'min="1" step="1" inputmode="numeric"'})}<small class="subtle">One reward per order. Tracked stock is deducted.</small></div><label class="check-line"><input type="checkbox" name="active" ${!p||p.active?'checked':''}> Available at checkout</label>`,p?'Save changes':'Add promo',async data=>mutate(s=>savePromo(s,{...data,id:p?.id,active:data.active==='on',itemIds:selectedProducts(data,'promo-qualify'),eligibleItemIds:selectedProducts(data,'promo-eligible')}),p?'Promotion updated.':'Promotion added.'));
+      `</div><div id="promo-gift-fields"><div class="form-group"><label for="promo-gift">Free product</label><select id="promo-gift" name="giftItemId" class="field">${options(products,p?.giftItemId)}</select></div>${field('Free quantity','giftQuantity',p?.giftQuantity||1,{type:'number',attrs:'min="1" step="1" inputmode="numeric"'})}<div class="form-group" id="gift-repeat-fields"><label for="gift-repeat">Free item frequency</label><select class="field" id="gift-repeat" name="giftRepeat"><option value="per-group" ${p?.giftRepeat!=='once'?'selected':''}>For every qualifying group</option><option value="once" ${p?.giftRepeat==='once'?'selected':''}>Once per order</option></select></div><small class="subtle">Gift quantity is multiplied by qualifying groups for product-based promos. Guest promos grant one reward per order. Tracked stock is deducted.</small></div><label class="check-line"><input type="checkbox" name="active" ${!p||p.active?'checked':''}> Available at checkout</label>`,p?'Save changes':'Add promo',async data=>mutate(s=>savePromo(s,{...data,id:p?.id,active:data.active==='on',itemIds:selectedProducts(data,'promo-qualify'),eligibleItemIds:selectedProducts(data,'promo-eligible')}),p?'Promotion updated.':'Promotion added.'));
     const trigger=document.querySelector('#promo-trigger'),reward=document.querySelector('#promo-reward'),scope=document.querySelector('#promo-reward-scope');
     let lastTrigger=trigger.value;
     function sync(){
@@ -229,12 +249,13 @@ export function installOffers(ctx){
       else if(item&&lastTrigger!=='item'&&scope.value==='all')scope.value='qualifying';
       lastTrigger=trigger.value;
       toggle('promo-qualify-picker',item);toggle('promo-rate-fields',percent);toggle('promo-eligible-picker',percent&&scope.value==='selected');
-      toggle('promo-gift-fields',!percent,true);
+      toggle('promo-gift-fields',!percent,true);toggle('gift-repeat-fields',!percent&&item,true);
       document.getElementById('field-rate').required=percent;
     }
     bindPicker('promo-qualify');bindPicker('promo-eligible');
     trigger.addEventListener('change',sync);reward.addEventListener('change',sync);scope.addEventListener('change',sync);sync();
   }
+  registerAction('edit-void-policy',()=>openDialog('Order security',`<label class="check-line"><input type="checkbox" name="requireOwner" ${requiresOwnerApproval(getState())?'checked':''}> Require owner PIN to void completed orders</label><p class="subtle">When off, cashiers may void their own orders with a reason. When on, the owner must approve cashier voids with their PIN. The signed-in owner can always void orders.</p>`,'Save setting',async data=>mutate(s=>setVoidPolicy(s,getActor().id,data.requireOwner==='on'),'Order security setting saved.')));
   registerAction('add-discount',()=>editDiscount());registerAction('add-promo',()=>editPromo());
   registerAction('edit-offer',b=>{const d=(b.dataset.type==='discount'?discountsOf(getState()):promosOf(getState())).find(x=>x.id===b.dataset.id);if(!d)throw new Error('Offer not found.');return b.dataset.type==='discount'?editDiscount(d):editPromo(d);});
   registerAction('toggle-offer',b=>{const type=b.dataset.type,id=b.dataset.id,x=(type==='discount'?discountsOf(getState()):promosOf(getState())).find(x=>x.id===id);if(!x)throw new Error('Offer not found.');

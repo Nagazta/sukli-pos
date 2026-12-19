@@ -99,6 +99,6 @@ test('rounded amounts reconcile, snapshots persist and detailed CSV includes dis
   const sale=recordSale(s,{lines,paymentMethod:'cash',cashReceived:'1',offerSelection:sel,expectedQuote:JSON.stringify(q)});
   saveDiscount(s,{id:'d',name:'New rule',rate:'20',active:true});
   assert.equal(sale.offer.name,'Multi-product 10%');assert.deepEqual(sale.offer.allocations,[allocation('tiny-a',1),allocation('tiny-b',1)]);
-  assert.match(salesCsv([sale],true),/pax,discounted_quantity\r\n/);assert.match(salesCsv([sale],true),/Multi-product 10%,discount,,1\r\n/);
+  assert.match(salesCsv([sale],true),/pax,discounted_quantity,promo_name/);assert.match(salesCsv([sale],true),/Multi-product 10%,discount,,1,/);
   const before=JSON.stringify(s);assert.throws(()=>recordSale(s,{lines,paymentMethod:'cash',cashReceived:'1',offerSelection:sel,expectedQuote:JSON.stringify(q)}),/changed/);assert.equal(JSON.stringify(s),before);
 });
