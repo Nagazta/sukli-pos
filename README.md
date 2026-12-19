@@ -13,9 +13,9 @@ Open http://localhost:8000 for the homepage or http://localhost:8000/app/ for th
 ## Implemented features
 
 - Dashboard: daily gross sales, order count, units sold, 7-day chart, and stock alerts.
-- Items: add, read, edit, search, reversible delete (archive), restore, unique SKU validation.
-- Inventory: stock in/out, thresholds, chronological movement audit.
-- Orders: cart, quantities, payment method recording, cash received/change, atomic completed sale plus inventory deduction.
+- Items: add, read, edit, search, reversible delete (archive), restore, unique SKU validation, optional locally stored product photos.
+- Inventory: optional per-item stock tracking, stock in/out, thresholds, chronological movement audit, responsive table/cards.
+- Orders: cart, quantities, payment method recording, live cash received/change and insufficient-cash validation, atomic completed sale plus inventory deduction.
 - Sales: historical transaction/item snapshots, inclusive date filtering, transaction detail, sales summary and item-level CSV exports.
 - Offline: IndexedDB and service-worker cache for the local application shell, standalone PWA manifest and icons, no network API or cloud database.
 - Full-data JSON backup download. Store backups outside the device; automated restore is not implemented yet.
@@ -30,6 +30,7 @@ Uses the built-in Node test runner, no dependency installation. Tests cover pric
 ## Data and limitations
 
 - All amounts are fixed-point Philippine peso centavos. Prices and quantity validation are enforced in domain code.
+- New items default to untracked stock in the UI. Existing items without a tracking flag continue tracking stock; disabling retains the last counted balance for re-enabling. Product photos (JPG, PNG, WebP, up to 10 MB) are resized to a maximum of 640 px, stored locally, and included in JSON backups.
 - Business records are local to the browser profile and origin. This is a single-device MVP; there is no account, server synchronization, or payment gateway. Card and e-wallet options record a payment manually; they do not charge a payment account.
 - Archived items are hidden from orders while their historical transactions stay intact. Stock is not silently discarded.
 - Browser data can be removed by the user, the browser or uninstalling the app. CSV is a reporting export; JSON backup is a full data snapshot but import/restore is a follow-up feature.
@@ -42,3 +43,6 @@ Uses the built-in Node test runner, no dependency installation. Tests cover pric
 2. Inventory and stock movement history.
 3. Ordering, checkout, and sales records.
 4. Dashboard, reporting, and installable offline app.
+
+5. Retail-inspired visual redesign.
+6. Optional photos and stock tracking, responsive inventory, live cash tender, action feedback and loading states.
