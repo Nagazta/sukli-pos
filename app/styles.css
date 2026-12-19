@@ -529,3 +529,29 @@ dialog { max-height: calc(100dvh - 28px); overflow: auto; }
   .expense-input-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .expense-input-grid .form-group:last-child { grid-column: 1/-1; }
 }
+
+/* Phase 11: mixed-product offers and quantity allocation. */
+.offer-product-picker { min-width: 0; margin: 0 0 16px; padding: 10px; border: 1px solid var(--line); background: #f4f1ea; }
+.offer-product-picker legend { font-size: 14px; font-weight: 700; padding: 0 4px; }
+.picker-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
+.picker-tools [data-picker-count] { margin-right: auto; font-size: 12px; }
+.picker-list { background: var(--white); border: 1px solid var(--line); max-height: 220px; overflow-y: auto; }
+.picker-option { display: flex; align-items: center; gap: 10px; padding: 10px; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+.picker-option:last-child { border-bottom: 0; }
+.picker-option input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--ink); }
+.picker-option span { min-width: 0; }
+.picker-option small { display: block; font-size: 11px; color: var(--muted); font-weight: 400; margin-top: 3px; }
+.allocation-panel { background: #f4f1ea; border: 1px solid var(--line); padding: 10px; display: grid; gap: 8px; min-width: 0; }
+.allocation-list { display: grid; gap: 0; background: var(--white); border: 1px solid var(--line); min-width: 0; }
+.allocation-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(65px,82px); align-items: center; gap: 8px; padding: 10px; border-bottom: 1px solid var(--line); }
+.allocation-row:last-child { border: 0; }
+.allocation-row label { overflow-wrap: anywhere; line-height: 1.4; }
+.allocation-row label small { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; font-weight: 400; }
+.allocation-row input { min-width: 0; padding: 8px; text-align: center; font-variant-numeric: tabular-nums; font-weight: 700; }
+.allocation-summary { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px; border-top: 1px solid var(--line); padding-top: 8px; font-size: 12px; color: var(--muted); }
+.allocation-summary b { color: var(--ink); font-size: 13px; }
+.allocation-over,.allocation-over b { color: var(--danger); }
+.confirmation-allocation { display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--line); padding: 7px 0; font-size: 12px; color: var(--muted); }
+.confirmation-allocation span { overflow-wrap: anywhere; }
+.confirmation-allocation b { white-space: nowrap; color: var(--ink); }
+.offer-help { overflow-wrap: anywhere; }

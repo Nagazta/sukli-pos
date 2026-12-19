@@ -1,7 +1,7 @@
 import {filterSales,summarize,salesCsv,downloadText} from './reports.mjs';
 import {getItem,integer,MAX_STOCK,currency,localDay,tracksStock,productImage} from './core.mjs';
 import {saleCashier,scopedSales,cashierLabel,accountsOf} from './accounts.mjs';
-import {quoteOrder,discountsOf,promosOf,rateText,promoText} from './offers.mjs';
+import {quoteOrder,discountsOf,promosOf,rateText,promoText,discountText,percentageProductIds} from './offers.mjs';
 export const PAYMENT_LABELS={cash:'Cash',ewallet:'E-wallet',card:'Card',other:'Other'};
 export const WALLET_PROVIDERS=['GCash','Maya','ShopeePay','GrabPay','Other'];
 // Round up to useful tender amounts, not change denominations. Exact is a separate shortcut.
@@ -58,8 +58,8 @@ export function installCheckout(ctx){
   const {register,registerAction,heading,button,field,empty,e,currency,dateText,mutate,openDialog,getState,render,alert,getActor,navigateTo,onSessionReset,onCartCheck}=ctx;
   const anyAction=(name,fn)=>registerAction(name,fn,'any');
   const cart=new Map();let search='',payment='cash',cashReceived='',walletProvider='',walletOther='',walletReference='',paymentAttempted=false,start='',end='',cashierFilter='all';
-  let offerSelection={};
-  const resetOffer=()=>{offerSelection={};};
+  let offerSelection={},allocationMode='all';const allocationDraft=new Map();
+  const resetOffer=()=>{offerSelection={};allocationMode='all';allocationDraft.clear();};
   const resetPayment=()=>{cashReceived='';walletProvider='';walletOther='';walletReference='';paymentAttempted=false;};
   const walletInput=()=>({walletProvider,walletOther,walletReference});
   onSessionReset(()=>{cart.clear();search='';payment='cash';resetPayment();resetOffer();start='';end='';cashierFilter='all';});
@@ -68,7 +68,22 @@ export function installCheckout(ctx){
   const filteredSales=s=>filterSales(permittedSales(s),start,end,getActor().role==='owner'?cashierFilter:'all');
   function cartEntries(s){return [...cart].map(([id,line])=>({item:s.items.find(i=>i.id===id),id,quantity:line.quantity,expectedPrice:line.expectedPrice}));}
   const cartInput=()=>[...cart].map(([itemId,l])=>({itemId,quantity:l.quantity,expectedPrice:l.expectedPrice}));
-  const orderQuote=s=>quoteOrder(s,cartInput(),offerSelection);
+  const selectionForQuote=()=>({...offerSelection,...(allocationMode==='custom'?{allocations:[...allocationDraft].filter(([,quantity])=>quantity!==''&&Number(quantity)!==0).map(([itemId,quantity])=>({itemId,quantity}))}:{})});
+  const orderQuote=s=>quoteOrder(s,cartInput(),selectionForQuote());
+  function percentageOffer(s){
+    return offerSelection.type==='discount'?discountsOf(s).find(d=>d.active&&d.id===offerSelection.id):offerSelection.type==='promo'?promosOf(s).find(p=>p.active&&p.id===offerSelection.id&&p.reward==='percent'):null;
+  }
+  function eligibleLines(s,lines,offer){
+    if(!offer)return [];
+    const ids=percentageProductIds(offer,offerSelection.type);
+    return lines.filter(l=>ids===null||ids.includes(l.id));
+  }
+  function allocationControls(s,lines,offer){
+    const eligible=eligibleLines(s,lines,offer),units=eligible.reduce((sum,l)=>sum+l.quantity,0),limit=offer.maxDiscountUnits??null;
+    const custom=allocationMode==='custom',chosen=custom?eligible.reduce((sum,l)=>{const n=Number(allocationDraft.get(l.id)??0);return sum+(Number.isInteger(n)&&n>0?n:0);},0):units;
+    const counts=eligible.map((l,index)=>`<div class="allocation-row"><label for="offer-qty-${index}">${e(l.item?.name||'Unavailable product')}<small>${l.quantity} in order · ${currency(l.expectedPrice)} each</small></label><input id="offer-qty-${index}" class="field allocation-quantity" type="number" inputmode="numeric" min="0" max="${l.quantity}" step="1" data-offer-item="${e(l.id)}" aria-label="Discount quantity for ${e(l.item?.name||'Unavailable product')}" value="${e(allocationDraft.get(l.id)??'0')}"></div>`).join('');
+    return `<div class="allocation-panel"><label for="offer-apply-mode">Apply discount to</label><select id="offer-apply-mode" class="field"><option value="all" ${!custom?'selected':''}>All eligible units</option><option value="custom" ${custom?'selected':''}>Choose product quantities</option></select><p class="offer-help">${units} eligible ${units===1?'unit':'units'} across ${eligible.length} ${eligible.length===1?'product':'products'}.${limit!==null?' Maximum '+limit+' discounted units per order.':''}</p>${custom?`<div class="allocation-list">${counts||'<p class="offer-help">No eligible products in this order.</p>'}</div><p class="offer-help">Enter the quantity for each product; 0 excludes it.</p>`:''}<div class="allocation-summary ${limit!==null&&chosen>limit?'allocation-over':''}" aria-live="polite"><b>${chosen} discounted ${chosen===1?'unit':'units'}</b>${limit!==null?`<span>of max ${limit}</span>`:''}</div></div>`;
+  }
   function attemptQuote(s){try{return {quote:orderQuote(s),error:''};}catch(err){return {quote:null,error:cart.size?err.message:''};}}
   function offerControls(s,lines){
     const discounts=discountsOf(s).filter(d=>d.active),promos=promosOf(s).filter(p=>p.active);
@@ -76,7 +91,8 @@ export function installCheckout(ctx){
     const activePromo=promos.find(p=>offerSelection.type==='promo'&&p.id===offerSelection.id);
     const activeDiscount=discounts.find(d=>offerSelection.type==='discount'&&d.id===offerSelection.id);
     const missing=selected&&!activePromo&&!activeDiscount;
-    return `<div class="offer-controls"><label for="order-offer">Discount or promo</label><select class="field" id="order-offer" ${lines.length?'':'disabled'}><option value="">No offer</option>${missing?`<option value="${e(selected)}" selected>Unavailable offer</option>`:''}${discounts.length?`<optgroup label="Discounts">${discounts.map(d=>`<option value="discount:${e(d.id)}" ${selected==='discount:'+d.id?'selected':''}>${e(d.name)} · ${rateText(d.rate)}%</option>`).join('')}</optgroup>`:''}${promos.length?`<optgroup label="Promotions">${promos.map(p=>`<option value="promo:${e(p.id)}" ${selected==='promo:'+p.id?'selected':''}>${e(p.name)}</option>`).join('')}</optgroup>`:''}</select>${activePromo?`<p class="offer-help">${e(promoText(activePromo,s))}</p>${activePromo.trigger==='pax'?`<label for="order-pax">Number of guests (pax)</label><input class="field" id="order-pax" inputmode="numeric" type="number" min="1" max="1000" step="1" value="${e(offerSelection.pax??'')}" placeholder="Enter guest count">`:''}`:''}${activeDiscount?`<label for="discount-item">Apply discount to</label><select id="discount-item" class="field"><option value="">Entire order</option>${offerSelection.itemId&&!lines.some(l=>l.id===offerSelection.itemId)?'<option selected value="'+e(offerSelection.itemId)+'">Unavailable item — choose again</option>':''}${lines.map(l=>`<option value="${e(l.id)}" ${offerSelection.itemId===l.id?'selected':''}>${e(l.item?.name||'Unavailable product')}</option>`).join('')}</select>${offerSelection.itemId?`<label for="discount-quantity">Eligible quantity</label><input class="field" id="discount-quantity" type="number" min="1" max="${lines.find(l=>l.id===offerSelection.itemId)?.quantity||1}" step="1" inputmode="numeric" value="${e(offerSelection.quantity??1)}">`:''}${['senior','pwd'].includes(activeDiscount.id)?'<p class="offer-help">Confirm eligibility and apply the configured rate only to eligible purchases. VAT exemption is not calculated.</p>':''}`:''}</div>`;
+    const percentage=activeDiscount||activePromo?.reward==='percent'&&activePromo;
+    return `<div class="offer-controls"><label for="order-offer">Discount or promo</label><select class="field" id="order-offer" ${lines.length?'':'disabled'}><option value="">No offer</option>${missing?`<option value="${e(selected)}" selected>Unavailable offer</option>`:''}${discounts.length?`<optgroup label="Discounts">${discounts.map(d=>`<option value="discount:${e(d.id)}" ${selected==='discount:'+d.id?'selected':''}>${e(d.name)} · ${rateText(d.rate)}%</option>`).join('')}</optgroup>`:''}${promos.length?`<optgroup label="Promotions">${promos.map(p=>`<option value="promo:${e(p.id)}" ${selected==='promo:'+p.id?'selected':''}>${e(p.name)}</option>`).join('')}</optgroup>`:''}</select>${activePromo?`<p class="offer-help">${e(promoText(activePromo,s))}</p>${activePromo.trigger==='pax'?`<label for="order-pax">Number of guests (pax)</label><input class="field" id="order-pax" inputmode="numeric" type="number" min="1" max="1000" step="1" value="${e(offerSelection.pax??'')}" placeholder="Enter guest count">`:''}`:''}${activeDiscount?`<p class="offer-help">${e(discountText(activeDiscount,s))}</p>`:''}${percentage?allocationControls(s,lines,percentage):''}${activeDiscount&&['senior','pwd'].includes(activeDiscount.id)?'<p class="offer-help">Confirm eligibility and apply the configured rate only to eligible purchases. VAT exemption is not calculated.</p>':''}</div>`;
   }
   function priceTotals(q){return q?.discountTotal?`<div class="price-adjustments"><div><span>Subtotal</span><b>${currency(q.subtotal)}</b></div><div><span>${e(q.offer?.name||'Discount')}</span><b>−${currency(q.discountTotal)}</b></div></div>`:'';}
   const giftLines=q=>q?.lines.filter(l=>l.free).map(l=>`<div class="gift-line"><div><b>${e(l.name)}</b><small>${l.quantity} × ${currency(l.price)}</small></div><strong>FREE</strong></div>`).join('')||'';
@@ -89,8 +105,10 @@ export function installCheckout(ctx){
     cart.set(id,{quantity:next,expectedPrice:item.price});render();
   }
   const walletDetails=sale=>sale.paymentMethod==='ewallet'?'<div class="total-line payment-detail">Provider <b>'+e(sale.walletProvider||'Not recorded')+'</b></div><div class="total-line payment-detail">Reference <b>'+e(sale.walletReference||'Not recorded')+'</b></div>':'';
+  const discountDetail=l=>l.discountedQuantity>0?`<small class="payment-provider">${l.discountedQuantity} discounted · −${currency(l.discount)}</small>`:'';
+  const selectedDiscountLines=q=>q.lines.filter(l=>l.discountedQuantity>0).map(l=>`<div class="confirmation-allocation"><span>${e(l.name)} · ${l.discountedQuantity} discounted</span><b>−${currency(l.discount)}</b></div>`).join('');
   function saleDialog(sale){
-    const rows=sale.lines.map(l=>`<tr><td>${e(l.name)}${l.free?' (promo gift)':''}</td><td>${l.quantity}</td><td class="right">${l.free?'FREE':currency(l.subtotal)}</td></tr>`).join('');
+    const rows=sale.lines.map(l=>`<tr><td>${e(l.name)}${l.free?' (promo gift)':''}${discountDetail(l)}</td><td>${l.quantity}</td><td class="right">${l.free?'FREE':currency(l.subtotal)}</td></tr>`).join('');
     openDialog('Sale #'+sale.number,`<p class="subtle">${e(dateText(sale.createdAt))} · ${PAYMENT_LABELS[sale.paymentMethod]}</p><p class="sale-cashier-label">Cashier: <b>${e(cashierLabel(sale))}</b></p>${walletDetails(sale)}<div class="table-wrap" style="margin-top:14px"><table class="sale-detail"><thead><tr><th>Item</th><th>Qty</th><th class="right">Subtotal</th></tr></thead><tbody>${rows}</tbody></table></div>${priceTotals(sale)}<div class="total-line">Total <strong>${currency(sale.total)}</strong></div><div class="total-line">Received <b>${currency(sale.received)}</b></div><div class="total-line">Change <b>${currency(sale.change)}</b></div>`,'Done',async()=>{});
   }
   function paymentPreview(total,enabled=true){
@@ -144,7 +162,7 @@ export function installCheckout(ctx){
   anyAction('export-detail',()=>exportData(true));
   document.addEventListener('change',event=>{if(event.target.id==='sales-start'){start=event.target.value;render();}else if(event.target.id==='sales-end'){end=event.target.value;render();}else if(event.target.id==='sales-cashier'){cashierFilter=event.target.value;render();}});
   anyAction('cart-add',b=>add(b.dataset.id));
-  anyAction('cart-minus',b=>{const l=cart.get(b.dataset.id);if(!l)return;if(l.quantity<=1)cart.delete(b.dataset.id);else l.quantity--;if(!cart.size){resetPayment();resetOffer();}render();});
+  anyAction('cart-minus',b=>{const id=b.dataset.id,l=cart.get(id);if(!l)return;if(l.quantity<=1){cart.delete(id);allocationDraft.delete(id);}else{l.quantity--;if(Number(allocationDraft.get(id))>l.quantity)allocationDraft.set(id,String(l.quantity));}if(!cart.size){resetPayment();resetOffer();}render();});
   anyAction('clear-cart',()=>{cart.clear();resetPayment();resetOffer();render();alert('Order cleared.');});
   anyAction('view-sale',b=>{const sale=permittedSales(getState()).find(s=>s.id===b.dataset.id);if(!sale)throw new Error('This transaction is not available to your account.');saleDialog(sale);});
   anyAction('suggest-cash',b=>{
@@ -160,26 +178,35 @@ export function installCheckout(ctx){
       if(payment==='cash'){received=parseTender(cashReceived);if(received<total)paymentError('Cash received is less than the amount due.','order-cash');}
       if(payment==='ewallet')wallet=validateWallet(walletInput(),s.sales);
     }catch(error){document.querySelector('#payment-error').textContent=error.message;document.getElementById(error.field||'order-cash')?.focus();return;}
-    const selectedPayment=payment,selectedCash=cashReceived,selectedWallet=walletInput(),cashierId=getActor().id,selectedOffer={...offerSelection},expectedQuote=JSON.stringify(quote),lines=cartInput();
-    openDialog('Complete sale',`<p class="sale-cashier-label">Cashier: <b>${e(getActor().name)}</b></p>${priceTotals(quote)}${giftLines(quote)}<div class="total-line">Amount due <strong>${currency(total)}</strong></div><div class="total-line">Payment <b>${PAYMENT_LABELS[selectedPayment]}</b></div>${walletDetails({paymentMethod:selectedPayment,...wallet})}<div class="total-line">Received <b>${currency(received)}</b></div><div class="total-line">Change <strong>${currency(received-total)}</strong></div><p class="subtle payment-note">${selectedPayment==='ewallet'?'Verify the provider, reference and received amount in your wallet before recording. Sukli cannot verify or process e-wallet payments.':"Confirm only after receiving the customer's payment. Sukli records the sale locally; it does not process payments."}</p>`,'Record sale',async()=>{
+    const selectedPayment=payment,selectedCash=cashReceived,selectedWallet=walletInput(),cashierId=getActor().id,selectedOffer=selectionForQuote(),expectedQuote=JSON.stringify(quote),lines=cartInput();
+    openDialog('Complete sale',`<p class="sale-cashier-label">Cashier: <b>${e(getActor().name)}</b></p>${priceTotals(quote)}${selectedDiscountLines(quote)}${giftLines(quote)}<div class="total-line">Amount due <strong>${currency(total)}</strong></div><div class="total-line">Payment <b>${PAYMENT_LABELS[selectedPayment]}</b></div>${walletDetails({paymentMethod:selectedPayment,...wallet})}<div class="total-line">Received <b>${currency(received)}</b></div><div class="total-line">Change <strong>${currency(received-total)}</strong></div><p class="subtle payment-note">${selectedPayment==='ewallet'?'Verify the provider, reference and received amount in your wallet before recording. Sukli cannot verify or process e-wallet payments.':"Confirm only after receiving the customer's payment. Sukli records the sale locally; it does not process payments."}</p>`,'Record sale',async()=>{
       const sale=await mutate(s=>recordSale(s,{lines,paymentMethod:selectedPayment,cashReceived:selectedCash,...selectedWallet,cashierId,offerSelection:selectedOffer,expectedQuote}),undefined,'any');
       cart.clear();resetPayment();resetOffer();render();alert('Sale #'+sale.number+' completed. '+(sale.paymentMethod==='cash'?'Change: '+currency(sale.change):sale.paymentMethod==='ewallet'?sale.walletProvider+' payment recorded.':'Payment recorded.'));
     });
   });
   document.addEventListener('change',event=>{
     if(event.target.id==='order-offer'){
-      const [type,id]=event.target.value.split(':');offerSelection=type?{type,id,pax:'',itemId:'',quantity:'1'}:{};
+      const [type,id]=event.target.value.split(':');resetOffer();offerSelection=type?{type,id,pax:''}:{};
       resetPayment();render();document.querySelector('#order-offer')?.focus();
     }
-    if(event.target.id==='discount-item'){
-      offerSelection.itemId=event.target.value;offerSelection.quantity='1';resetPayment();render();document.querySelector('#discount-item')?.focus();
+    if(event.target.id==='offer-apply-mode'){
+      allocationMode=event.target.value==='custom'?'custom':'all';allocationDraft.clear();
+      if(allocationMode==='custom'){
+        const s=getState(),offer=percentageOffer(s),eligible=eligibleLines(s,cartEntries(s),offer);
+        const count=eligible.reduce((sum,l)=>sum+l.quantity,0);
+        if(offer&&(offer.maxDiscountUnits==null||count<=offer.maxDiscountUnits))for(const l of eligible)allocationDraft.set(l.id,String(l.quantity));
+      }
+      resetPayment();render();document.querySelector('#offer-apply-mode')?.focus();
     }
     if(event.target.id==='order-payment'){payment=event.target.value;resetPayment();render();document.querySelector('#order-payment')?.focus();}
     if(event.target.id==='order-wallet'){walletProvider=event.target.value;walletOther='';render();document.querySelector('#order-wallet')?.focus();}
   });
   document.addEventListener('input',event=>{
-    if(event.target.id==='order-pax'||event.target.id==='discount-quantity'){
-      const id=event.target.id;offerSelection[id==='order-pax'?'pax':'quantity']=event.target.value;resetPayment();render();document.getElementById(id)?.focus();return;
+    if(event.target.id==='order-pax'||event.target.matches('.allocation-quantity')){
+      const id=event.target.id;
+      if(id==='order-pax')offerSelection.pax=event.target.value;
+      else allocationDraft.set(event.target.dataset.offerItem,event.target.value);
+      resetPayment();render();document.getElementById(id)?.focus();return;
     }
     if(event.target.id==='order-cash')cashReceived=event.target.value;
     else if(event.target.id==='order-wallet-other')walletOther=event.target.value;

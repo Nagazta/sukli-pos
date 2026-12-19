@@ -58,10 +58,12 @@ Uses the built-in Node test runner, no dependency installation. Tests cover pric
 
 10. Store cash expenses, cashier-attributed records, daily cash movement, detailed expenses CSV and auditable owner-only voids.
 
+11. Multi-product discounts and promotions, optional total discounted-unit caps, cashier bulk quantity selection and detailed sales audit.
+
 ### Offers
 - Owner can add, edit, enable and disable discounts. Senior and PWD custom presets start at 10% but are disabled until reviewed. These are **not statutory rates**; Philippine required discounts and VAT treatment depend on eligibility and product/service. No VAT, ID verification, tax receipt or statutory compliance calculation is implemented. Confirm the applicable requirements before enabling.
-- Cashier selects one offer per order (no stacking). Percentage discounts may apply to all items, or a selected product and eligible quantity. Promotions may require minimum guests (entered by cashier) or minimum purchased quantity of a specified item, then reduce that order/qualifying product price or grant a configured free product quantity once per order. Free items consume tracked stock and count in units dispensed. Fully free orders are not supported.
-- Net sales represent amounts actually due after discounts. CSV gross values are before discounts (including free product catalog value); separate net and discount columns show reductions. Historical transactions remain unchanged.
+- Cashier selects one offer per order (no stacking). Owners can restrict a percentage discount to several selected products or all products, and optionally limit the total number of discounted units per order. Cashiers can apply it to all eligible units or enter quantities for multiple products in one checkout. Promotions may require minimum guests (entered by cashier) or a combined minimum quantity of purchased units across multiple qualifying products (not a minimum per product); percentage rewards may apply to all, qualifying, or separately selected products, with an optional discounted-unit limit. Free-product rewards still grant the configured free item quantity once per qualifying order. Free items consume tracked stock and count in units dispensed. Fully free orders are not supported.
+- Net sales represent amounts actually due after discounts. CSV gross values are before discounts (including free product catalog value); separate net and discount columns show reductions. New item-level CSV records include the discounted quantity for each percentage-discounted product. Historical transactions remain unchanged.
 
 ### Store cash expenses
 - From Orders, Dashboard, or Expenses, record a purchase paid from store cash. Enter what was bought, quantity (up to three decimal places), unit, and unit cost. Multiple purchase lines form a single recorded expense, with optional vendor/notes and exact centavo rounding on each line.
