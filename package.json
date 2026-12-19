@@ -1,0 +1,7 @@
+{
+  "name": "sukli-pos",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Offline-first point of sale for small shops",
+  "scripts": {"test": "node --test tests/*.test.mjs"}
+}

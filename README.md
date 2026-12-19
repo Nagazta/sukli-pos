@@ -1,22 +1,44 @@
-# Sukli POS (working name)
+# Sukli POS
 
-A proposed offline-first point-of-sale product for small businesses using phones and tablets.
+Offline-first point of sale for small businesses using phones and tablets. The project includes a marketing homepage and an installable, device-local web workspace.
 
-## Phase 1 — Product home page
+## Run
 
-This repository starts with a responsive product landing page and interactive concept screens. The sample numbers and product catalog are fictional, and the downloadable CSV is illustrative. No transactions, product management, stock changes, or payment processing are implemented yet.
+No npm dependencies or backend are needed. From the repository root:
+```sh
+python3 -m http.server 8000
+```
+Open http://localhost:8000 for the homepage or http://localhost:8000/app/ for the POS. The service worker requires HTTPS or localhost. For use on a phone or tablet, serve the project over HTTPS, open /app/, wait for **Offline ready**, and use the supported browser's Install app / Add to Home Screen option. After the first successful cache setup, the app shell and saved records are available without internet. A private repo does not automatically provide a live HTTPS deployment.
 
-Open `index.html` in a browser, or run `python3 -m http.server 8000 --directory .` from this folder and visit http://localhost:8000.
+## Implemented features
 
-## Planned product scope
+- Dashboard: daily gross sales, order count, units sold, 7-day chart, and stock alerts.
+- Items: add, read, edit, search, reversible delete (archive), restore, unique SKU validation.
+- Inventory: stock in/out, thresholds, chronological movement audit.
+- Orders: cart, quantities, payment method recording, cash received/change, atomic completed sale plus inventory deduction.
+- Sales: historical transaction/item snapshots, inclusive date filtering, transaction detail, sales summary and item-level CSV exports.
+- Offline: IndexedDB and service-worker cache for the local application shell, standalone PWA manifest and icons, no network API or cloud database.
+- Full-data JSON backup download. Store backups outside the device; automated restore is not implemented yet.
 
-- Device-local storage and offline daily operation.
-- Dashboard: daily sales totals, order counts, and summaries.
-- Item catalog: create, read, update, and delete/archive items.
-- Inventory: stock levels, adjustments, and low-stock indicators.
-- Ordering/checkout: cart, order completion, recorded payments, and stock updates.
-- Sales history: transaction details and CSV export.
+## Validate
 
-## Before implementation
+```sh
+npm test
+```
+Uses the built-in Node test runner, no dependency installation. Tests cover price validation, catalog CRUD, stock movements and insufficient stock, exact payment change, atomic sale domain behavior, sale snapshots, date filtering, and CSV formula-injection protection.
 
-Confirm product name, mobile platform(s), currency, whether multi-device use is required, the local database and backup/restore approach, and the handling of refunds, tax, and discounts. Local-only data must have a backup strategy because uninstalling an app or losing a device can destroy its records.
+## Data and limitations
+
+- All amounts are fixed-point Philippine peso centavos. Prices and quantity validation are enforced in domain code.
+- Business records are local to the browser profile and origin. This is a single-device MVP; there is no account, server synchronization, or payment gateway. Card and e-wallet options record a payment manually; they do not charge a payment account.
+- Archived items are hidden from orders while their historical transactions stay intact. Stock is not silently discarded.
+- Browser data can be removed by the user, the browser or uninstalling the app. CSV is a reporting export; JSON backup is a full data snapshot but import/restore is a follow-up feature.
+- Tax, discounts, refunds/voids, legal receipt compliance, barcode hardware, cash drawer integration, and multiple users are outside the initial MVP. Validate these requirements before production use.
+- Installation and offline behavior vary by browser and platform. The first load and update delivery need a secure origin and internet connection.
+
+## Development phases
+
+1. Catalog foundation, responsive app, and IndexedDB storage.
+2. Inventory and stock movement history.
+3. Ordering, checkout, and sales records.
+4. Dashboard, reporting, and installable offline app.

@@ -1,8 +1,9 @@
+import {installReports} from './reports.mjs';
 import {installCheckout} from './checkout.mjs';
 import {installInventory} from './inventory.mjs';
 import { currency, escapeHTML as e, readState, changeState, saveItem, setArchived, getItem, dateText, localDay } from './core.mjs';
 const content=document.querySelector('#content'), notice=document.querySelector('#notice'), nav=document.querySelector('#navigation'), dialog=document.querySelector('#dialog'), form=document.querySelector('#dialog-form');
-const pages=new Map(); let state, page='items', search='', showArchived=false, dialogHandler=null, busy=false;
+const pages=new Map(); let state, page='dashboard', search='', showArchived=false, dialogHandler=null, busy=false;
 const actions=new Map();
 const button=(label,action,extra='',cls='secondary')=>`<button class="button ${cls}" type="button" data-action="${e(action)}" ${extra}>${e(label)}</button>`;
 const field=(label,name,value='',opts={})=>`<div class="form-group"><label for="field-${name}">${e(label)}</label><input class="field" id="field-${name}" name="${name}" type="${opts.type??'text'}" value="${e(value)}" ${opts.required?'required':''} ${opts.max?'maxlength="'+opts.max+'"':''} ${opts.attrs??''}>${opts.hint?'<small>'+e(opts.hint)+'</small>':''}</div>`;
@@ -11,7 +12,7 @@ const heading=(title,description,action='')=>`<div class="intro"><div><h2>${e(ti
 function alert(message,error=false){notice.innerHTML=message?`<div class="notice ${error?'error':''}">${e(message)}</div>`:'';}
 function register(name,title,icon,render){pages.set(name,{title,icon,render});}
 function registerAction(name, fn){actions.set(name,fn);}
-function renderNav(){nav.innerHTML=[...pages].map(([key,p])=>`<button class="nav-button" type="button" data-action="navigate" data-page="${key}" aria-label="${e(p.title)}" ${page===key?'aria-current="page"':''}><span class="nav-icon" aria-hidden="true">${p.icon}</span><span class="nav-label">${e(p.title)}</span></button>`).join('');}
+function renderNav(){nav.innerHTML=['dashboard','orders','items','inventory','sales'].filter(key=>pages.has(key)).map(key=>[key,pages.get(key)]).map(([key,p])=>`<button class="nav-button" type="button" data-action="navigate" data-page="${key}" aria-label="${e(p.title)}" ${page===key?'aria-current="page"':''}><span class="nav-icon" aria-hidden="true">${p.icon}</span><span class="nav-label">${e(p.title)}</span></button>`).join('');}
 function render(){if(!state)return;const item=pages.get(page);document.querySelector('#page-title').textContent=item.title;renderNav();content.innerHTML=item.render(state);content.setAttribute('aria-busy','false');}
 async function mutate(fn,success){const saved=await changeState(fn);state=saved.state;render();if(success)alert(success);return saved.result;}
 function openDialog(title,fields,submit,handler){document.querySelector('#dialog-title').textContent=title;document.querySelector('#dialog-fields').innerHTML=fields;document.querySelector('#dialog-submit').textContent=submit;document.querySelector('#form-error').textContent='';dialogHandler=handler;dialog.showModal();}
@@ -33,5 +34,14 @@ dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
 const context={register,registerAction,button,field,empty,heading,e,currency,dateText,localDay,mutate,openDialog,alert,render,getState:()=>state};
 installInventory(context);
 installCheckout(context);
+installReports(context);
 document.querySelector('#today').textContent=new Date().toLocaleDateString('en-PH',{weekday:'short',month:'short',day:'numeric'});
 try{state=await readState();render();}catch(error){alert('Unable to open the workspace: '+error.message,true);content.innerHTML=empty('Local storage unavailable','Allow storage access in your browser, then reload the page.');content.setAttribute('aria-busy','false');}
+
+const connection=document.querySelector('#connection');let offlineReady=false;
+function updateConnection(){connection.textContent=!navigator.onLine?'Offline · local data':offlineReady?'Offline ready':'Local workspace';}
+window.addEventListener('online',updateConnection);window.addEventListener('offline',updateConnection);
+if('serviceWorker' in navigator&&window.isSecureContext){
+  navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{offlineReady=true;updateConnection();}).catch(()=>{connection.textContent='Offline setup unavailable';});
+}else{connection.textContent='Local data · HTTPS needed for install';}
+updateConnection();
