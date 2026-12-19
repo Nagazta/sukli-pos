@@ -300,8 +300,13 @@ dialog { max-height: calc(100dvh - 28px); overflow: auto; }
 .payment-fields { display: grid; gap: 8px; padding: 3px 0 2px; }
 .payment-fields label { font-size: 13px; color: var(--ink); font-weight: 700; }
 .payment-fields select { margin-bottom: 4px; }
-.cash-input-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; align-items: stretch; }
-.cash-input-row input { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 0; }
+.cash-amount { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 0; }
+.cash-shortcuts { display: flex; flex-wrap: wrap; gap: 6px; }
+.cash-shortcuts .cash-shortcut { flex: 1 0 auto; min-height: 44px; padding: 8px 10px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cash-shortcuts .cash-shortcut[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+.payment-fields [aria-invalid="true"] { border-color: var(--danger); }
+.payment-detail b { max-width: 66%; text-align: right; overflow-wrap: anywhere; }
+.payment-provider { display: block; color: var(--muted); margin-top: 3px; overflow-wrap: anywhere; }
 .payment-preview { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 12px; background: #f1ede4; border: 1px solid var(--line); font-size: 14px; }
 .payment-preview strong { font-size: 21px; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .payment-note { padding-top: 12px; }
