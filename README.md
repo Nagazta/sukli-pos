@@ -12,11 +12,12 @@ Open http://localhost:8000 for the homepage or http://localhost:8000/app/ for th
 
 ## Implemented features
 
-- Dashboard: daily gross sales, order count, units sold, 7-day chart, and stock alerts.
+- Dashboard: daily gross sales, order count, units sold, weekly and month-to-date sales charts, and stock alerts.
+- Local accounts: one owner PIN setup, cashier profiles with separate PINs, sign-in/switching, owner account management and cashier-specific transaction history.
 - Items: add, read, edit, search, reversible delete (archive), restore, unique SKU validation, optional locally stored product photos.
 - Inventory: optional per-item stock tracking, stock in/out, thresholds, chronological movement audit, responsive table/cards.
 - Orders: cart, quantities, payment method recording, live cash received/change and insufficient-cash validation, atomic completed sale plus inventory deduction.
-- Sales: historical transaction/item snapshots, inclusive date filtering, transaction detail, sales summary and item-level CSV exports.
+- Sales: historical transaction/item snapshots, inclusive date and cashier filtering, transaction detail, sales summary and item-level CSV exports.
 - Offline: IndexedDB and service-worker cache for the local application shell, standalone PWA manifest and icons, no network API or cloud database.
 - Full-data JSON backup download. Store backups outside the device; automated restore is not implemented yet.
 
@@ -31,9 +32,10 @@ Uses the built-in Node test runner, no dependency installation. Tests cover pric
 
 - All amounts are fixed-point Philippine peso centavos. Prices and quantity validation are enforced in domain code.
 - New items default to untracked stock in the UI. Existing items without a tracking flag continue tracking stock; disabling retains the last counted balance for re-enabling. Product photos (JPG, PNG, WebP, up to 10 MB) are resized to a maximum of 640 px, stored locally, and included in JSON backups.
-- Business records are local to the browser profile and origin. This is a single-device MVP; there is no account, server synchronization, or payment gateway. Card and e-wallet options record a payment manually; they do not charge a payment account.
+- Business records are local to the browser profile and origin. This is a single-device MVP; there is no cloud account, server synchronization, or payment gateway. Card and e-wallet options record a payment manually; they do not charge a payment account.
+- Owner and cashier PINs are salted and derived using Web Crypto PBKDF2; they are not stored in plaintext. Accounts enforce roles in normal app use, not a security boundary against access to browser developer tools or the device storage. Data itself is not encrypted; PINs can be guessed offline. Reloading or switching accounts requires signing in again. There is no owner PIN recovery; the owner can reset cashier PINs. Existing transactions remain Unassigned, new sales preserve the cashier ID and name at the time of sale. JSON backups omit PIN credentials.
 - Archived items are hidden from orders while their historical transactions stay intact. Stock is not silently discarded.
-- Browser data can be removed by the user, the browser or uninstalling the app. CSV is a reporting export; JSON backup is a full data snapshot but import/restore is a follow-up feature.
+- Browser data can be removed by the user, the browser or uninstalling the app. CSV is a reporting export; JSON backup is a business data snapshot with account profiles (excluding PIN credentials) but import/restore is a follow-up feature.
 - Tax, discounts, refunds/voids, legal receipt compliance, barcode hardware, cash drawer integration, and multiple users are outside the initial MVP. Validate these requirements before production use.
 - Installation and offline behavior vary by browser and platform. The first load and update delivery need a secure origin and internet connection.
 
@@ -46,3 +48,5 @@ Uses the built-in Node test runner, no dependency installation. Tests cover pric
 
 5. Retail-inspired visual redesign.
 6. Optional photos and stock tracking, responsive inventory, live cash tender, action feedback and loading states.
+
+7. Local owner and cashier accounts, cashier attribution and sales filtering, weekly and monthly reporting.

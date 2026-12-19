@@ -342,3 +342,70 @@ dialog { max-height: calc(100dvh - 28px); overflow: auto; }
 }
 
 .product-placeholder { display: grid; place-items: center; background: #eeebe3; color: #777065; font-size: clamp(25px,4vw,37px); font-weight: 800; letter-spacing: -.06em; }
+
+/* Local account sign-in and cashier reporting */
+.auth-screen { width: min(100%,520px); margin: 0 auto; min-height: 100dvh; padding: 38px 24px 50px; display: flex; flex-direction: column; justify-content: center; }
+.auth-brand { display: flex; align-items: center; gap: 10px; margin-bottom: 22px; font-size: 31px; letter-spacing: -.055em; font-weight: 800; }
+.auth-brand .connection { margin-left: auto; font-size: 12px; letter-spacing: normal; }
+.auth-panel { background: var(--white); border: 1px solid var(--line); border-top: 4px solid var(--ink); padding: 30px 28px 25px; box-shadow: 5px 5px 0 #ddd8ce; }
+.auth-heading { border-bottom: 1px solid var(--line); padding: 0 0 19px; margin-bottom: 23px; }
+.auth-heading h1 { font-size: clamp(28px,5vw,36px); letter-spacing: -.05em; line-height: 1.05; margin: 0 0 11px; }
+.auth-heading p { font-size: 14px; color: var(--muted); line-height: 1.55; }
+.auth-submit { width: 100%; min-height: 49px; margin-top: 7px; }
+.auth-note { margin: 21px 0 0; border-top: 1px solid var(--line); padding-top: 16px; font-size: 12px; line-height: 1.55; color: var(--muted); }
+.auth-error { margin-top: 10px; }
+.session-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin: -10px 0 18px; padding: 10px 12px; background: var(--white); border: 1px solid var(--line); }
+.session-identity { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.session-identity>div { min-width: 0; overflow-wrap: anywhere; }
+.session-dot { background: var(--accent); width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.session-identity small { display: block; font-size: 10px; color: var(--muted); margin-bottom: 3px; line-height: 1.25; }
+.session-identity b { font-size: 15px; line-height: 1.2; }
+.session-role { margin-left: 9px; color: var(--muted); font-size: 12px; font-weight: 500; }
+.session-bar>.button { min-height: 40px; padding: 9px 12px; font-size: 13px; }
+[data-page=team] .nav-icon::before { width: 8px; height: 8px; border: 1.5px solid currentColor; border-radius: 50%; top: 1px; left: 6px; }
+[data-page=team] .nav-icon::after { width: 15px; height: 8px; border: 1.5px solid currentColor; border-radius: 8px 8px 0 0; bottom: 1px; }
+.team-table { min-width: 800px; }
+.team-table .team-name { min-width: 160px; overflow-wrap: anywhere; }
+.team-actions .actions { flex-wrap: wrap; gap: 6px; }
+.team-actions .button { min-height: 40px; }
+.team-note { margin-top: 13px; }
+.sales-charts { display: grid; grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); gap: 18px; margin-bottom: 18px; align-items: stretch; }
+.sales-charts .dashboard-panel { display: flex; flex-direction: column; min-width: 0; }
+.sales-charts .chart-scroll { flex: 1; }
+.monthly-chart { grid-template-columns: repeat(var(--buckets),minmax(0,1fr)); min-width: max(240px,calc(var(--buckets) * 85px)); }
+.monthly-chart .bar-track { max-width: 55px; }
+.monthly-summary { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; font-size: 12px; color: var(--muted); padding-top: 12px; margin-top: 14px; border-top: 1px solid var(--line); }
+.restock-panel .panel-heading { align-items: center; }
+.restock-panel .empty { padding: 16px 12px 10px; }
+.sale-cashier-label { font-size: 14px; color: var(--muted); margin: 0 0 12px; }
+.sale-cashier-label b { color: var(--ink); }
+.sale-cashier { min-width: 115px; }
+.cashier-filter { max-width: 240px; min-width: 160px !important; }
+.cashier-filter select { min-width: 0; width: 100%; }
+@media(max-width:1100px) {
+  .sales-charts { grid-template-columns: 1fr; }
+  .team-wrap { overflow: visible; }
+  .team-table,.team-table tbody { display: block; min-width: 0; width: 100%; }
+  .team-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .team-table tr { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px; padding: 16px; border-bottom: 1px solid var(--line); }
+  .team-table tr:last-child { border-bottom: 0; }
+  .team-table td { display: block; min-width: 0; max-width: none; padding: 0; border: 0; }
+  .team-table .team-name { min-width: 0; grid-column: 1/-1; font-size: 18px; }
+  .team-table td[data-label]::before { content: attr(data-label); display: block; font: 700 11px/1.35 "Courier New",monospace; color: var(--muted); margin-bottom: 5px; text-transform: uppercase; }
+  .team-table .team-actions { grid-column: 1/-1; }
+}
+@media(max-width:580px) {
+  .auth-screen { padding: 23px 15px 36px; justify-content: flex-start; }
+  .auth-panel { padding: 24px 20px 21px; }
+  .auth-brand { margin: 18px 0; font-size: 27px; }
+  .session-bar { margin: -6px 0 16px; padding: 9px; flex-wrap: nowrap; }
+  .session-identity { gap: 7px; }
+  .session-identity b { font-size: 13px; }
+  .session-role { margin-left: 5px; font-size: 11px; }
+  .session-bar>.button { min-height: 40px; padding: 8px 10px; font-size: 12px; }
+  .nav-button { font-size: 10px; padding-inline: 1px; }
+  .cashier-filter { grid-column: 1/-1; min-width: 0 !important; max-width: none; }
+  .team-actions .actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .team-actions .button { white-space: normal; text-align: center; }
+  .restock-panel .panel-heading .button { width: 100%; }
+}
