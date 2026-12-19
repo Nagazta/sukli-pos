@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#252321">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Sukli POS — QA (TEST ONLY)</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body data-license-mode="checking"><div role="status" style="background:#252321;color:white;padding:7px 12px;text-align:center;font:600 12px system-ui">QA / TEST ONLY — Do not enter real business data.</div>
+<main id="license-screen" class="auth-screen">
+  <div class="auth-brand"><span class="logo">s.</span><span>sukli.</span><span id="license-connection" class="connection">Local workspace</span></div>
+  <section class="auth-panel license-panel" id="license-panel" aria-label="Sukli licensing" aria-busy="true">
+    <div class="auth-heading"><h1>Opening Sukli</h1><p>Checking this installation…</p></div>
+    <div class="license-skeleton" aria-hidden="true"><div></div><div></div></div>
+  </section>
+</main>
+<main id="auth-screen" class="auth-screen" hidden>
+<div class="auth-brand"><span class="logo">s.</span><span>sukli.</span><span id="auth-connection" class="connection">Local workspace</span></div>
+<section class="auth-panel" id="auth-panel" aria-label="Local account"></section>
+<div id="auth-license-status" class="license-strip" hidden></div>
+</main>
+<div class="shell" id="workspace" hidden>
+<aside class="sidebar">
+<a class="brand" href="./"><span class="logo">s.</span><span>sukli<small>POS</small></span></a>
+<nav id="navigation" aria-label="Workspace navigation"></nav>
+<div class="device-note"><span class="device-dot"></span><div><b>Local storage</b><small>Business data stays on this device.</small></div></div>
+</aside>
+<main class="main">
+<header class="topbar"><div><h1 id="page-title">Dashboard</h1></div><div class="header-right"><span id="connection" class="connection">Local workspace</span><span class="date" id="today"></span></div></header>
+<div id="license-status" class="license-strip" hidden></div>
+<div id="session-bar" class="session-bar" hidden></div>
+<div id="notice" role="status" aria-live="polite"></div>
+<div id="progress" class="progress" role="status" aria-live="polite" hidden><span class="spinner" aria-hidden="true"></span><span></span></div>
+<div id="content" aria-busy="true"><div class="loading-skeleton" role="status" aria-label="Opening your workspace"><p class="loading-label">Opening your workspace…</p><div class="skeleton-cards" aria-hidden="true"><div></div><div></div><div></div><div></div></div><div class="skeleton-panels" aria-hidden="true"><div></div><div></div></div><div class="skeleton-table" aria-hidden="true"><div></div><div></div><div></div></div></div></div>
+</main>
+</div>
+<dialog id="dialog"><form id="dialog-form"><div class="dialog-head"><h2 id="dialog-title"></h2><button type="button" class="icon-button" data-action="close-dialog" aria-label="Close dialog">×</button></div><div id="dialog-fields"></div><p class="form-error" id="form-error" role="alert"></p><div class="dialog-actions"><button type="button" class="button secondary" data-action="close-dialog">Cancel</button><button type="submit" class="button primary" id="dialog-submit">Save</button></div></form></dialog>
+<dialog id="license-dialog" class="license-dialog" aria-label="Manage Sukli license"><div class="dialog-head"><h2>License</h2><button type="button" class="icon-button" data-license-close aria-label="Close license dialog">×</button></div><section id="license-dialog-panel"></section></dialog>
+<script type="module" src="./entry.mjs"></script>
+</body>
+</html>
