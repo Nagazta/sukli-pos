@@ -1,0 +1,7 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {initialState,saveItem,setArchived,parsePrice,escapeHTML} from '../app/core.mjs';
+test('price is stored as integer centavos with strict validation',()=>{assert.equal(parsePrice('85.05'),8505);assert.equal(parsePrice('0.01'),1);for(const value of ['NaN','-1','0','1.005','1e2','1000000.01',''])assert.throws(()=>parsePrice(value));});
+test('catalog create, read, update, archive and restore preserve ID and stock',()=>{const s=initialState();const item=saveItem(s,{name:'Coffee',sku:'C1',price:'85'},'2026-01-01','one');item.stock=4;const updated=saveItem(s,{id:'one',name:'Iced Coffee',sku:'C1',price:'90'},'2026-01-02');assert.equal(updated.id,'one');assert.equal(updated.stock,4);assert.equal(s.items.length,1);setArchived(s,'one',true);assert.equal(s.items[0].archived,true);assert.throws(()=>saveItem(s,{id:'one',name:'X',price:'1'}));setArchived(s,'one',false);assert.equal(s.items[0].archived,false);});
+test('invalid names and duplicate SKUs are rejected',()=>{const s=initialState();assert.throws(()=>saveItem(s,{name:' ',price:'1'}));saveItem(s,{name:'Coffee',sku:'C1',price:'85'},'2026-01-01','one');assert.throws(()=>saveItem(s,{name:'Tea',sku:'c1',price:'90'}));assert.equal(s.items.length,1);});
+test('HTML escaping protects product fields',()=>assert.equal(escapeHTML('<img src=x onerror="bad">'), '&lt;img src=x onerror=&quot;bad&quot;&gt;'));

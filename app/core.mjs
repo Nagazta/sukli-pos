@@ -1,0 +1,86 @@
+export const MAX_PRICE = 100_000_000; // centavos, up to PHP 1,000,000
+export const MAX_STOCK = 1_000_000;
+export const initialState = () => ({ version: 1, items: [], movements: [], sales: [] });
+const fail = message => { throw new Error(message); };
+export function currency(cents) {
+  return new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(cents / 100);
+}
+export function parsePrice(value) {
+  const s = String(value).trim();
+  if (!/^\d+(\.\d{1,2})?$/.test(s)) fail('Enter a valid price with up to two decimal places.');
+  const [whole, fraction=''] = s.split('.');
+  const cents = Number(whole)*100 + Number(fraction.padEnd(2,'0'));
+  if (!Number.isSafeInteger(cents) || cents < 1 || cents > MAX_PRICE) fail('Price must be between ₱0.01 and ₱1,000,000.00.');
+  return cents;
+}
+export function integer(value, min, max, label) {
+  const s=String(value).trim();
+  if (!/^-?\d+$/.test(s)) fail(label+' must be a whole number.');
+  const n=Number(s);
+  if (!Number.isSafeInteger(n) || n<min || n>max) fail(label+' must be between '+min+' and '+max+'.');
+  return n;
+}
+export function cleanText(value, label, max=100, required=false) {
+  const s=String(value??'').trim();
+  if (required && !s) fail(label+' is required.');
+  if (s.length>max) fail(label+' must be '+max+' characters or fewer.');
+  return s;
+}
+export function getItem(state,id) {
+  const item=state.items.find(i=>i.id===id);
+  if (!item) fail('Item not found.');
+  return item;
+}
+export function saveItem(state, input, now=new Date().toISOString(), id=crypto.randomUUID()) {
+  const existing=input.id ? getItem(state,input.id) : null;
+  if (existing?.archived) fail('Restore this item before editing.');
+  const name=cleanText(input.name,'Item name',100,true);
+  const sku=cleanText(input.sku,'SKU',50);
+  const category=cleanText(input.category,'Category',50);
+  const price=parsePrice(input.price);
+  if (sku && state.items.some(i=>i.id!==existing?.id && i.sku.toLowerCase()===sku.toLowerCase())) fail('That SKU already exists, including archived items.');
+  const item={ id:existing?.id??id, name, sku, category, price, stock:existing?.stock??0,
+    lowStock:existing?.lowStock??5, archived:false, createdAt:existing?.createdAt??now, updatedAt:now };
+  if (existing) Object.assign(existing,item); else state.items.push(item);
+  return item;
+}
+export function setArchived(state,id,archived,now=new Date().toISOString()) {
+  const item=getItem(state,id); item.archived=Boolean(archived);item.updatedAt=now;return item;
+}
+export function localDay(date=new Date()) {
+  return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
+}
+export function dateText(iso) { return new Date(iso).toLocaleString('en-PH',{dateStyle:'medium',timeStyle:'short'}); }
+export function escapeHTML(value) {
+  return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+export const DB_NAME='sukli-pos-v1';
+let dbPromise;
+export function openDatabase() {
+  if (!dbPromise) dbPromise=new Promise((resolve,reject)=>{
+    if (!globalThis.indexedDB) {reject(new Error('Local storage is not available in this browser.'));return;}
+    const request=indexedDB.open(DB_NAME,1);
+    request.onupgradeneeded=()=>request.result.createObjectStore('workspace');
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>reject(request.error??new Error('Unable to open local storage.'));
+    request.onblocked=()=>reject(new Error('Close other Sukli tabs and reopen the app.'));
+  }).catch(error=>{dbPromise=undefined;throw error});
+  return dbPromise;
+}
+export async function readState() {
+  const db=await openDatabase();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction('workspace','readonly');const req=tx.objectStore('workspace').get('state');
+    req.onsuccess=()=>resolve(req.result??initialState());req.onerror=()=>reject(req.error);
+  });
+}
+// All business changes occur inside one read/write transaction, preserving stock and sale consistency.
+export async function changeState(mutator) {
+  const db=await openDatabase();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction('workspace','readwrite');const store=tx.objectStore('workspace');let state,result,error;
+    const req=store.get('state');
+    req.onsuccess=()=>{try{state=req.result??initialState();result=mutator(state);store.put(state,'state');}catch(e){error=e;tx.abort();}};
+    tx.oncomplete=()=>resolve({state,result});tx.onabort=()=>reject(error??tx.error??new Error('Unable to save changes.'));tx.onerror=()=>{};
+  });
+}
