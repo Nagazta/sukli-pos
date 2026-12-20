@@ -93,15 +93,37 @@ export async function readState() {
     req.onsuccess=()=>resolve(req.result??initialState());req.onerror=()=>reject(req.error);
   });
 }
+// Prepaid credits count completed sales, not items or payment attempts. The
+// counter remains in the SAME workspace transaction as the sale and stock
+// movement. Legacy records are never back-charged; voids do not refund credits.
+export function creditUsed(state,licenseId){
+  const used=state.billing_usage?.[licenseId]??0;
+  if(!Number.isSafeInteger(used)||used<0)fail('Local sale-credit history is invalid. Contact the owner without clearing data.');
+  return used;
+}
+export function creditRemaining(state,claims){
+  return Math.max(0,claims.credit_limit-creditUsed(state,claims.license_id));
+}
+export function billNewSales(state,beforeIds,claims,priorUsed){
+  if(!claims||claims.license_type!=='managed'||claims.plan_type!=='credits')return 0;
+  const afterIds=new Set(state.sales.map(s=>s.id));
+  if(afterIds.size!==state.sales.length||[...beforeIds].some(id=>!afterIds.has(id)))fail('Sale history must be retained for prepaid credit accounting.');
+  const count=[...afterIds].filter(id=>!beforeIds.has(id)).length;
+  if(!count)return 0;
+  if(creditUsed(state,claims.license_id)!==priorUsed||priorUsed+count>claims.credit_limit)
+    fail('Not enough prepaid sale credits. Contact the owner to top up, then check license status online.');
+  state.billing_usage={...state.billing_usage,[claims.license_id]:priorUsed+count};
+  return count;
+}
 // All business changes occur inside one read/write transaction, preserving stock and sale consistency.
 export async function changeState(mutator) {
   // All owner, cashier, stock, sale, expense and settings writes pass through this guard.
-  await licenseSession.ensureWritable();
+  const access=await licenseSession.ensureWritable();
   const db=await openDatabase();
   return new Promise((resolve,reject)=>{
     const tx=db.transaction('workspace','readwrite');const store=tx.objectStore('workspace');let state,result,error;
     const req=store.get('state');
-    req.onsuccess=()=>{try{state=req.result??initialState();result=mutator(state);store.put(state,'state');}catch(e){error=e;tx.abort();}};
-    tx.oncomplete=()=>resolve({state,result});tx.onabort=()=>reject(error??tx.error??new Error('Unable to save changes.'));tx.onerror=()=>{};
+    req.onsuccess=()=>{try{state=req.result??initialState();const metered=access?.claims?.plan_type==='credits',before=metered?new Set(state.sales.map(s=>s.id)):null,used=metered?creditUsed(state,access.claims.license_id):0;result=mutator(state);if(metered)billNewSales(state,before,access.claims,used);store.put(state,'state');}catch(e){error=e;tx.abort();}};
+    tx.oncomplete=()=>{resolve({state,result});if(access?.claims?.plan_type==='credits'&&typeof window!=='undefined')window.dispatchEvent(new Event('sukli-credit-changed'));};tx.onabort=()=>reject(error??tx.error??new Error('Unable to save changes.'));tx.onerror=()=>{};
   });
 }

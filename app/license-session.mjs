@@ -51,7 +51,8 @@ export class LicenseSession {
   }
   async ensureWritable() {
     const state=await this.status();
-    if(!['paid','trial'].includes(state.mode))throw Error(state.mode==='clock'?'Check the device date and time, then refresh the trial online.':'Your trial has ended or the license is unavailable. Activate a license to save changes.');
+    if(!['paid','trial'].includes(state.mode))throw Error(state.mode==='clock'?'Check the device date and time, then check licensing status online.':state.mode==='overdue'?'The subscription and grace period ended. Contact the owner to renew, then check license status online.':state.mode==='suspended'||state.mode==='revoked'?'License access is restricted. Contact the owner and check license status online.':'Your trial has ended or the license is unavailable. Activate a license to save changes.');
+    return state;
   }
   async request(action,extra) {
     await pinnedKey(this.pin); // fail before consuming a code with a missing/malformed pin
@@ -61,7 +62,8 @@ export class LicenseSession {
     if(!google&&!relay||uri.username||uri.password||uri.search||uri.hash)throw Error('The activation service is not configured. Contact the owner.');
     const record=await this.identity();
     const current=record.token?await this.verified(record).catch(()=>null):null;
-    if(current?.license_type==='lifetime')return {mode:'paid',claims:current,remaining:null};
+    if(current?.license_type==='lifetime'&&action!=='refreshLicense')return {mode:'paid',claims:current,remaining:null};
+    if(current?.license_type==='managed'&&action!=='refreshLicense')throw Error('Refresh your existing license instead.');
     const {installationId,publicKey}=record.identity;
     const body={version:1,action,installation_id:installationId,public_key:publicKey,model:'PWA browser',...extra};
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),25000);
@@ -77,15 +79,16 @@ export class LicenseSession {
     finally{clearTimeout(timer);}
     if(result?.ok!==true||typeof result.token!=='string')throw Error(messages[result?.error]||'The licensing request could not be completed. Please try again.');
     const claims=await verifyLicense(result.token,this.pin,record.identity);
-    if(action==='activate'&&claims.license_type!=='lifetime'||action!=='activate'&&claims.license_type!=='trial')
+    if(action==='activate'&&!['lifetime','managed'].includes(claims.license_type)||action==='refreshLicense'&&claims.license_type!=='managed'||!['activate','refreshLicense'].includes(action)&&claims.license_type!=='trial')
       throw Error('Unexpected license type. Contact the owner.');
+    if(action==='refreshLicense'&&(!current||claims.license_id!==current.license_id||claims.device_id!==current.device_id||claims.store_id!==current.store_id||current.license_type==='managed'&&(claims.plan_type!==current.plan_type||Date.parse(claims.issued_at)<Date.parse(current.issued_at)||current.access==='revoked'&&claims.access!=='revoked'||current.plan_type==='credits'&&claims.credit_limit<current.credit_limit)))throw Error('License response is older or inconsistent.');
     if(current?.license_type==='trial'&&claims.license_type==='trial'&&
       (claims.trial_id!==current.trial_id||claims.started_at!==current.started_at||claims.max_days<current.max_days||Date.parse(claims.issued_at)<Date.parse(current.issued_at)))
       throw Error('The trial response is older or inconsistent. Contact the owner.');
     await this.update(latest=>{
       if(latest?.identity.installationId!==installationId||latest.token!==record.token)
         throw Error('Your license changed in another window. Refresh and try again.');
-      return {...latest,token:result.token,highWater:claims.license_type==='trial'?Date.parse(claims.issued_at):0};
+      return {...latest,token:result.token,highWater:claims.license_type==='lifetime'?0:Math.max(action==='activate'?0:latest.highWater||0,Date.parse(claims.issued_at))};
     });
     this.anchor=null;this.cached=null;
     // Optional persistence; a browser can still clear data via user action.
@@ -102,6 +105,17 @@ export class LicenseSession {
     code=typeof code==='string'?code.trim().toUpperCase():'';
     if(!CODE_PATTERN.test(code))throw Error('Enter the complete Sukli activation code.');
     return this.request('activate',{code});
+  }
+  async refreshLicense(){
+    // Manual and reconnect refreshes in this tab share the same signed request.
+    // Cross-tab stale responses still fail closed via the IndexedDB token check.
+    if(this.refreshing)return this.refreshing;
+    this.refreshing=(async()=>{
+      const record=await this.read();if(!record?.token)throw Error('No paid license is registered.');
+      const claims=await this.verified(record);if(!['lifetime','managed'].includes(claims.license_type))throw Error('No paid license is registered.');
+      return this.request('refreshLicense',{license_id:claims.license_id});
+    })();
+    try{return await this.refreshing;}finally{this.refreshing=null;}
   }
   async refreshTrial() {
     const record=await this.read();
