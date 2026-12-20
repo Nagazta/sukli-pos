@@ -1,5 +1,6 @@
 import {filterSales,summarize,salesCsv,downloadText,paginateSales,offerLabel} from './reports.mjs';
-import {getItem,integer,MAX_STOCK,currency,localDay,tracksStock,productImage,readState} from './core.mjs';
+import {getItem,integer,MAX_STOCK,currency,localDay,tracksStock,productImage,readState,creditRemaining} from './core.mjs';
+import {licenseSession} from './license-session.mjs';
 import {voidSale,authorizeVoid,requiresOwnerApproval} from './sale-voids.mjs';
 import {saleCashier,scopedSales,cashierLabel,accountsOf} from './accounts.mjs';
 import {quoteOrder,discountsOf,promosOf,rateText,promoText,discountText,percentageProductIds} from './offers.mjs';
@@ -204,8 +205,13 @@ export function installCheckout(ctx){
     if(!cart.size||![total,...suggestedCash(total)].includes(value))throw new Error('Choose a valid cash amount.');
     cashReceived=tenderText(value);const field=document.querySelector('#order-cash');if(field)field.value=cashReceived;refreshPaymentPreview();
   });
-  anyAction('checkout',()=>{
-    const s=getState();if(!cart.size)return;const quote=orderQuote(s),total=quote.total;
+  anyAction('checkout',async()=>{
+    const s=getState();if(!cart.size)return;
+    // Warn before asking the cashier to confirm receipt of payment. This is
+    // advisory; the atomic IndexedDB commit still checks the latest credit balance.
+    const {claims}=await licenseSession.ensureWritable();
+    if(claims?.plan_type==='credits'&&creditRemaining(await readState(),claims)<1)throw new Error('Not enough prepaid sale credits. Contact the owner to top up before receiving payment.');
+    const quote=orderQuote(s),total=quote.total;
     paymentAttempted=true;refreshPaymentPreview();
     let received=total,wallet={};
     try{
