@@ -1,6 +1,6 @@
 /* Sukli POS app shell — version this cache whenever app files change. */
-const CACHE='sukli-qa-shell-d3e1ba62888dcd8db3c5';
-const APP_FILES=['./','./index.html','./styles.css','./entry.mjs','./license-ui.mjs','./license-config.mjs','./license-crypto.mjs','./license-storage.mjs','./license-session.mjs','./app.mjs','./core.mjs','./accounts.mjs','./photos.mjs','./inventory.mjs','./checkout.mjs','./receipts.mjs','./offers.mjs','./reports.mjs','./sale-voids.mjs','./expense-data.mjs','./expenses.mjs','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
+const CACHE='sukli-qa-shell-faaf716fadf2eb8c78a2';
+const APP_FILES=['./','./index.html','./styles.css','./entry.mjs','./license-ui.mjs','./license-config.mjs','./license-crypto.mjs','./license-storage.mjs','./license-session.mjs','./app.mjs','./core.mjs','./accounts.mjs','./photos.mjs','./inventory.mjs','./checkout.mjs','./receipts.mjs','./escpos.mjs','./ble-printer.mjs','./offers.mjs','./reports.mjs','./sale-voids.mjs','./expense-data.mjs','./expenses.mjs','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(APP_FILES.map(path=>new Request(path,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const key of await caches.keys())if(key.startsWith('sukli-qa-shell-')&&key!==CACHE)await caches.delete(key);await self.clients.claim();})()));
 self.addEventListener('fetch',event=>{

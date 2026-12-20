@@ -43,10 +43,12 @@
 <dialog id="receipt-dialog" class="receipt-dialog" aria-labelledby="receipt-title">
   <div class="dialog-head"><h2 id="receipt-title">Receipt</h2><button type="button" class="icon-button" id="receipt-close" aria-label="Close receipt">×</button></div>
   <div class="receipt-preview-area"><div id="receipt-preview" data-paper="80"></div></div>
-  <div class="receipt-print-options"><label for="receipt-width">Paper width</label><select class="field" id="receipt-width"><option value="58">58 mm</option><option value="80">80 mm</option></select></div>
-  <p class="subtle">Pair a compatible printer with your device first. Printing uses your browser’s print dialog.</p>
+  <div class="receipt-print-options"><label for="receipt-width">Paper width</label><select class="field" id="receipt-width"><option value="58">58 mm</option><option value="80">80 mm</option><option value="a4">A4</option><option value="letter">Letter</option></select></div>
+  <div class="receipt-print-options"><label for="receipt-method">Printing method</label><select class="field" id="receipt-method"><option value="browser">Browser print</option><option value="rawbt">RawBT (Android)</option><option value="ble">Direct Bluetooth (experimental)</option></select></div>
+  <div class="receipt-printer-status"><p id="receipt-connection-status" class="subtle" role="status" aria-live="polite"></p><div class="actions"><button class="button secondary" id="receipt-connect" type="button" hidden>Connect printer</button><button class="button secondary" id="receipt-disconnect" type="button" hidden>Disconnect printer</button></div></div>
+  <p class="subtle" id="receipt-printer-help"></p>
   <p id="receipt-message" class="subtle" role="status" aria-live="polite"></p>
-  <div class="dialog-actions"><button class="button secondary" id="receipt-done" type="button">Done</button><button class="button primary" id="receipt-print-button" type="button">Print receipt</button></div>
+  <div class="dialog-actions"><button class="button secondary" id="receipt-done" type="button">Done</button><button class="button secondary" id="receipt-browser-button" type="button" hidden>Browser print</button><button class="button primary" id="receipt-print-button" type="button">Print receipt</button></div>
 </dialog>
 <div id="receipt-print" aria-hidden="true"></div>
 <script type="module" src="./entry.mjs"></script>

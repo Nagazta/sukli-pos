@@ -651,16 +651,25 @@ dialog { max-height: calc(100dvh - 28px); overflow: auto; }
 .receipt-print-options { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:14px 0 8px; }
 .receipt-print-options select { width:auto; }
 #receipt-print { display:none; }
+#receipt-print.receipt-measuring { display:block; position:fixed; left:-10000px; top:0; visibility:hidden; width:var(--receipt-content-width,72mm); max-width:none; }
+#receipt-print .receipt-paper { padding:0; font-size:12px; box-shadow:none; }
+#receipt-print .receipt-heading h3 { font-size:16px; }
+#receipt-print .receipt-grand { font-size:14px; }
+#receipt-preview[data-font="small"] .receipt-paper,#receipt-print[data-font="small"] .receipt-paper { font-size:10px; }
+#receipt-preview[data-font="large"] .receipt-paper,#receipt-print[data-font="large"] .receipt-paper { font-size:14px; }
+#receipt-print .receipt-meta,#receipt-print .receipt-totals { break-inside:avoid; }
 @media(max-width:480px) { .receipt-settings { align-items:stretch; flex-direction:column; } }
 @media print {
-  @page { margin:4mm; }
   html,body.receipt-printing { background:white!important; color:#111!important; min-height:0!important; height:auto!important; margin:0!important; padding:0!important; overflow:visible!important; }
   body.receipt-printing > :not(#receipt-print) { display:none!important; }
   body.receipt-printing dialog::backdrop { display:none!important; }
-  body.receipt-printing #receipt-print { display:block!important; width:72mm; max-width:100%; margin:0 auto; }
-  body.receipt-printing #receipt-print[data-paper="58"] { width:50mm; }
-  body.receipt-printing #receipt-print .receipt-paper { padding:0; font-size:11px; box-shadow:none; }
-  body.receipt-printing #receipt-print .receipt-heading h3 { font-size:16px; }
-  body.receipt-printing #receipt-print .receipt-grand { font-size:14px; }
-  body.receipt-printing #receipt-print .receipt-totals,.receipt-printing #receipt-print .receipt-meta { break-inside:avoid; }
+  body.receipt-printing #receipt-print { display:block!important; width:var(--receipt-content-width,72mm); max-width:100%; margin:0 auto; }
 }
+
+.receipt-setting-actions {display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;}
+.receipt-print-options select {max-width:67%;min-width:0;}
+.receipt-printer-status {border-top:1px solid var(--line);padding-top:8px;}
+.receipt-printer-status p {margin:0 0 8px;}
+.receipt-dialog .dialog-actions {flex-wrap:wrap;}
+.receipt-dialog [hidden] {display:none!important;}
+@media(max-width:480px){.receipt-setting-actions{justify-content:stretch}.receipt-setting-actions .button{flex:1}}
