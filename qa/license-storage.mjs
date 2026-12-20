@@ -1,6 +1,6 @@
 // Keep licensing metadata in a separate IndexedDB database. Do not alter or
 // clear the existing sukli-pos-v1 workspace database on activation/upgrade.
-const DB='sukli-license-qa-v1'+(['lifetime','monthly','credits'].includes(new URLSearchParams(globalThis.location?.search||'').get('qa-case'))?'-'+new URLSearchParams(globalThis.location?.search||'').get('qa-case'):''),STORE='installation',KEY='current';
+const DB='sukli-license-qa-v1'+(['lifetime','monthly','credits','receipts'].includes(new URLSearchParams(globalThis.location?.search||'').get('qa-case'))?'-'+new URLSearchParams(globalThis.location?.search||'').get('qa-case'):''),STORE='installation',KEY='current';
 let opening;
 function open() {
   if(!opening)opening=new Promise((resolve,reject)=>{
