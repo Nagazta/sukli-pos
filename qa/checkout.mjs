@@ -1,5 +1,5 @@
 import {filterSales,summarize,salesCsv,downloadText,paginateSales,offerLabel} from './reports.mjs';
-import {getItem,integer,MAX_STOCK,currency,localDay,tracksStock,productImage,readState,creditRemaining} from './core.mjs';
+import {getItem,integer,MAX_STOCK,currency,localDay,tracksStock,productImage,readState,creditRemaining,cleanText} from './core.mjs';
 import {licenseSession} from './license-session.mjs';
 import {receiptSettingsOf} from './receipts.mjs';
 import {voidSale,authorizeVoid,requiresOwnerApproval} from './sale-voids.mjs';
@@ -41,13 +41,15 @@ export function parseTender(input){
 export function recordSale(state,input,now=new Date().toISOString(),id=crypto.randomUUID()){
   if(!Array.isArray(input.lines)||!input.lines.length)throw new Error('Add at least one item before completing a sale.');
   if(!Object.hasOwn(PAYMENT_LABELS,input.paymentMethod))throw new Error('Select a payment method.');
+  const customerName=cleanText(input.customerName,'Customer name',80,true);
+  if(/[\u0000-\u001f\u007f]/.test(customerName))throw new Error('Enter a valid single-line customer name.');
   const cashier=saleCashier(state,input.cashierId);
   const quote=quoteOrder(state,input.lines,input.offerSelection),{total,subtotal,discountTotal,offer,offers,promoTotal,customerDiscountTotal,lines,quantities}=quote;
   if(input.expectedQuote!==undefined&&input.expectedQuote!==JSON.stringify(quote))throw new Error('Order pricing or the offer changed. Reload the workspace and review the order.');
   const received=input.paymentMethod==='cash'?parseTender(input.cashReceived):total;
   if(received<total)throw new Error('Cash received is less than the amount due.');
   const wallet=input.paymentMethod==='ewallet'?validateWallet(input,state.sales):{};
-  const sale={...wallet,restaurantNameAtSale:receiptSettingsOf(state).restaurantName||null,id,number:state.sales.length+1,createdAt:now,day:localDay(new Date(now)),paymentMethod:input.paymentMethod,cashierId:cashier?.id??null,cashierName:cashier?.name??null,total,subtotal,discountTotal,offer,offers,promoTotal,customerDiscountTotal,received,change:received-total,lines};
+  const sale={...wallet,customerName,restaurantNameAtSale:receiptSettingsOf(state).restaurantName||null,id,number:state.sales.length+1,createdAt:now,day:localDay(new Date(now)),paymentMethod:input.paymentMethod,cashierId:cashier?.id??null,cashierName:cashier?.name??null,total,subtotal,discountTotal,offer,offers,promoTotal,customerDiscountTotal,received,change:received-total,lines};
   // Validation is complete before any mutation. The caller commits all stock and the sale together.
   for(const [itemId,quantity] of quantities){
     const item=getItem(state,itemId);
@@ -125,7 +127,7 @@ export function installCheckout(ctx){
   const selectedDiscountLines=q=>q.lines.flatMap(l=>lineReductions(l).map(r=>`<div class="confirmation-allocation"><span>${e(l.name)} · ${r.label}</span><b>−${currency(r.amount)}</b></div>`)).join('');
   function saleDialog(sale){
     const rows=sale.lines.map(l=>`<tr><td>${e(l.name)}${l.free?' (promo gift)':''}${discountDetail(l)}</td><td>${l.quantity}</td><td class="right">${l.free?'FREE':currency(l.subtotal)}</td></tr>`).join('');
-    openDialog('Sale #'+sale.number,`<p class="subtle">${e(dateText(sale.createdAt))} · ${PAYMENT_LABELS[sale.paymentMethod]}</p><p class="sale-cashier-label">Cashier: <b>${e(cashierLabel(sale))}</b></p>${sale.voidedAt?`<p class="settings-warning"><b>Voided by ${e(sale.voidedByName)}</b> · ${e(dateText(sale.voidedAt))}<br>${e(sale.voidReason)}${sale.approvedByName?'<br>Approved by '+e(sale.approvedByName):''}</p>`:''}${walletDetails(sale)}<div class="table-wrap" style="margin-top:14px"><table class="sale-detail"><thead><tr><th>Item</th><th>Qty</th><th class="right">Subtotal</th></tr></thead><tbody>${rows}</tbody></table></div>${priceTotals(sale)}<div class="total-line">Total <strong>${currency(sale.total)}</strong></div><div class="total-line">Received <b>${currency(sale.received)}</b></div><div class="total-line">Change <b>${currency(sale.change)}</b></div>`,'Done',async()=>{});
+    openDialog('Sale #'+sale.number,`<p class="subtle">${e(dateText(sale.createdAt))} · ${PAYMENT_LABELS[sale.paymentMethod]}</p><p class="sale-cashier-label">Cashier: <b>${e(cashierLabel(sale))}</b></p>${sale.customerName?'<p class="sale-cashier-label">Customer: <b>'+e(sale.customerName)+'</b></p>':''}${sale.voidedAt?`<p class="settings-warning"><b>Voided by ${e(sale.voidedByName)}</b> · ${e(dateText(sale.voidedAt))}<br>${e(sale.voidReason)}${sale.approvedByName?'<br>Approved by '+e(sale.approvedByName):''}</p>`:''}${walletDetails(sale)}<div class="table-wrap" style="margin-top:14px"><table class="sale-detail"><thead><tr><th>Item</th><th>Qty</th><th class="right">Subtotal</th></tr></thead><tbody>${rows}</tbody></table></div>${priceTotals(sale)}<div class="total-line">Total <strong>${currency(sale.total)}</strong></div><div class="total-line">Received <b>${currency(sale.received)}</b></div><div class="total-line">Change <b>${currency(sale.change)}</b></div>`,'Done',async()=>{});
   }
   function paymentPreview(total,enabled=true){
     if(!enabled)return {label:payment==='cash'?'Change':'Amount recorded',value:'—',error:''};
@@ -220,8 +222,8 @@ export function installCheckout(ctx){
       if(payment==='ewallet')wallet=validateWallet(walletInput(),s.sales);
     }catch(error){document.querySelector('#payment-error').textContent=error.message;document.getElementById(error.field||'order-cash')?.focus();return;}
     const selectedPayment=payment,selectedCash=cashReceived,selectedWallet=walletInput(),cashierId=getActor().id,selectedOffer=selectionForQuote(),expectedQuote=JSON.stringify(quote),lines=cartInput();
-    openDialog('Complete sale',`<p class="sale-cashier-label">Cashier: <b>${e(getActor().name)}</b></p>${priceTotals(quote)}${selectedDiscountLines(quote)}${giftLines(quote)}<div class="total-line">Amount due <strong>${currency(total)}</strong></div><div class="total-line">Payment <b>${PAYMENT_LABELS[selectedPayment]}</b></div>${walletDetails({paymentMethod:selectedPayment,...wallet})}<div class="total-line">Received <b>${currency(received)}</b></div><div class="total-line">Change <strong>${currency(received-total)}</strong></div><p class="subtle payment-note">${selectedPayment==='ewallet'?'Verify the provider, reference and received amount in your wallet before recording. Sukli cannot verify or process e-wallet payments.':"Confirm only after receiving the customer's payment. Sukli records the sale locally; it does not process payments."}</p>`,'Record sale',async()=>{
-      const sale=await mutate(s=>recordSale(s,{lines,paymentMethod:selectedPayment,cashReceived:selectedCash,...selectedWallet,cashierId,offerSelection:selectedOffer,expectedQuote}),undefined,'any');
+    openDialog('Complete sale',`<p class="sale-cashier-label">Cashier: <b>${e(getActor().name)}</b></p>${field('Customer name','customerName','',{required:true,max:80,attrs:'autocomplete="off"'})}${priceTotals(quote)}${selectedDiscountLines(quote)}${giftLines(quote)}<div class="total-line">Amount due <strong>${currency(total)}</strong></div><div class="total-line">Payment <b>${PAYMENT_LABELS[selectedPayment]}</b></div>${walletDetails({paymentMethod:selectedPayment,...wallet})}<div class="total-line">Received <b>${currency(received)}</b></div><div class="total-line">Change <strong>${currency(received-total)}</strong></div><p class="subtle payment-note">${selectedPayment==='ewallet'?'Verify the provider, reference and received amount in your wallet before recording. Sukli cannot verify or process e-wallet payments.':"Confirm only after receiving the customer's payment. Sukli records the sale locally; it does not process payments."}</p>`,'Record sale',async data=>{
+      const sale=await mutate(s=>recordSale(s,{lines,paymentMethod:selectedPayment,cashReceived:selectedCash,...selectedWallet,customerName:data.customerName,cashierId,offerSelection:selectedOffer,expectedQuote}),undefined,'any');
       cart.clear();resetPayment();resetOffer();render();alert('Sale #'+sale.number+' completed. '+(sale.paymentMethod==='cash'?'Change: '+currency(sale.change):sale.paymentMethod==='ewallet'?sale.walletProvider+' payment recorded.':'Payment recorded.'));
       return ()=>openReceipt(sale.id);
     });

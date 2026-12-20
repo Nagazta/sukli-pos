@@ -40,7 +40,7 @@ export function receiptHTML(receipt){
   // Free gifts can contribute to discountTotal independently of named reductions.
   return '<article class="receipt-paper"><header class="receipt-heading"><h3>'+e(restaurantName)+'</h3><p>Sales receipt</p></header>'+
     (sale.voidedAt?'<div class="receipt-void">VOIDED — NOT A VALID SALE</div>':'')+
-    '<section class="receipt-meta">'+row('Order #',sale.number)+row('Date & time',dateText(sale.createdAt))+row('Cashier',cashierLabel(sale))+'</section>'+
+    '<section class="receipt-meta">'+row('Order #',sale.number)+row('Date & time',dateText(sale.createdAt))+row('Cashier',cashierLabel(sale))+(sale.customerName?row('Customer',sale.customerName):'')+'</section>'+
     '<section class="receipt-items">'+lines+'</section><section class="receipt-totals">'+row('Subtotal',money(sale.subtotal??sale.total))+
     (discount>0?row('Discounts & promotions','−'+money(discount)):'')+
     (adjustments?'<div class="receipt-breakdown">'+adjustments+'</div>':'')+
