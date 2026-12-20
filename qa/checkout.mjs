@@ -225,7 +225,7 @@ export function installCheckout(ctx){
     openDialog('Complete sale',`<p class="sale-cashier-label">Cashier: <b>${e(getActor().name)}</b></p>${field('Customer name','customerName','',{required:true,max:80,attrs:'autocomplete="off"'})}${priceTotals(quote)}${selectedDiscountLines(quote)}${giftLines(quote)}<div class="total-line">Amount due <strong>${currency(total)}</strong></div><div class="total-line">Payment <b>${PAYMENT_LABELS[selectedPayment]}</b></div>${walletDetails({paymentMethod:selectedPayment,...wallet})}<div class="total-line">Received <b>${currency(received)}</b></div><div class="total-line">Change <strong>${currency(received-total)}</strong></div><p class="subtle payment-note">${selectedPayment==='ewallet'?'Verify the provider, reference and received amount in your wallet before recording. Sukli cannot verify or process e-wallet payments.':"Confirm only after receiving the customer's payment. Sukli records the sale locally; it does not process payments."}</p>`,'Record sale',async data=>{
       const sale=await mutate(s=>recordSale(s,{lines,paymentMethod:selectedPayment,cashReceived:selectedCash,...selectedWallet,customerName:data.customerName,cashierId,offerSelection:selectedOffer,expectedQuote}),undefined,'any');
       cart.clear();resetPayment();resetOffer();render();alert('Sale #'+sale.number+' completed. '+(sale.paymentMethod==='cash'?'Change: '+currency(sale.change):sale.paymentMethod==='ewallet'?sale.walletProvider+' payment recorded.':'Payment recorded.'));
-      return ()=>openReceipt(sale.id);
+      return ()=>openReceipt(sale.id,{checkout:true});
     });
   });
   document.addEventListener('change',event=>{
