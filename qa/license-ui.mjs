@@ -45,14 +45,14 @@ function render(container,msg=''){
   }else if(paid){
     html='<div class="auth-heading"><h1>Lifetime license active</h1><p>This installation is activated. You can use Sukli offline without a subscription.</p></div><p class="license-note">Keep this browser profile and its site data. An installation on another device requires a separate license.</p>'+actions('refresh-paid','Check license status');
   }else if(trial){
-    html='<div class="auth-heading"><h1>'+esc(current.mode==='trial'?statusText(current):current.mode==='clock'?'Check your device time':'Your trial has ended')+'</h1><p>'+esc(current.mode==='trial'?'Continue using Sukli or upgrade to lifetime access.':current.mode==='clock'?'Correct your device date and time, then check your trial online.':'Activate a license to resume saving transactions. Your existing records are still here.')+'</p></div>'+
+    html='<div class="auth-heading"><h1>'+esc(current.mode==='trial'?statusText(current):current.mode==='clock'?'Check your device time':'Your trial has ended')+'</h1><p>'+esc(current.mode==='trial'?'Continue using Sukli or activate your paid license.':current.mode==='clock'?'Correct your device date and time, then check your trial online.':'Activate a license to resume saving transactions. Your existing records are still here.')+'</p></div>'+
       '<div class="license-details"><div><span>Total trial length</span><strong>'+current.claims.max_days+' days</strong></div><div><span>Expires (Philippine time)</span><strong>'+esc(when(current.claims.expires_at))+'</strong></div><div><span>Trial ID — share with the owner for an extension</span><code class="trial-id">'+esc(current.claims.trial_id)+'</code></div></div>'+
-      '<div class="license-choices">'+actions('activate','Activate lifetime license',true)+actions('refresh','Check trial extension')+'</div>';
+      '<div class="license-choices">'+actions('activate','Activate paid license',true)+actions('refresh','Check trial extension')+'</div>';
     html+=readOnlyOption();
   }else{
     html='<div class="auth-heading"><h1>Welcome to Sukli</h1><p>Choose how you want to use your point of sale.</p></div>'+existingShopNotice()+
-      '<div class="license-choices"><button class="license-choice" type="button" data-license-action="trial"><strong>Start a free trial</strong><span>15 days · All POS features</span><span aria-hidden="true">→</span></button><button class="license-choice" type="button" data-license-action="activate"><strong>Already have a license?</strong><span>Activate your lifetime access</span><span aria-hidden="true">→</span></button></div>'+
-      '<p class="license-note">Your shop’s items, accounts and sales are stored on this device. Internet is required only for initial activation and online trial extensions.</p>';
+      '<div class="license-choices"><button class="license-choice" type="button" data-license-action="trial"><strong>Start a free trial</strong><span>15 days · All POS features</span><span aria-hidden="true">→</span></button><button class="license-choice" type="button" data-license-action="activate"><strong>Already have a license?</strong><span>Activate your paid license</span><span aria-hidden="true">→</span></button></div>'+
+      '<p class="license-note">Your shop’s items, accounts and sales are stored on this device. Internet is required for activation, trial extensions, license status checks, renewals and credit top-ups. Everyday POS operations work offline while your license allows access.</p>';
     html+=readOnlyOption();
   }
   container.innerHTML=html+'<p class="inline-error license-error" role="alert">'+esc(msg)+'</p><p class="license-feedback" role="status" aria-live="polite"></p>';
@@ -101,7 +101,7 @@ for(const container of [panel,dialogPanel]){
     event.preventDefault();if(busy||!form.reportValidity())return;
     const data=new FormData(form);
     if(form.dataset.licenseForm==='trial')await operate(container,()=>licenseSession.startTrial(data.get('business')),'Your trial is ready.');
-    else await operate(container,()=>licenseSession.activate(data.get('code')),'Lifetime license activated. Your existing records are unchanged.');
+    else await operate(container,()=>licenseSession.activate(data.get('code')),'License activated. Your existing records are unchanged.');
   });
 }
 document.addEventListener('click',async event=>{
