@@ -617,3 +617,10 @@ dialog { max-height: calc(100dvh - 28px); overflow: auto; }
 .license-settings p { font-size:13px; color:var(--muted); margin:5px 0; }
 .license-skeleton { display:grid; gap:12px; }
 .license-skeleton div { height:65px; border-radius:4px; background:#e8e5df; animation:pulse 1.4s infinite alternate; }
+
+/* Same-origin upgrade: reassure returning shops without obscuring the choices. */
+.legacy-notice { border:1px solid var(--line);border-left:3px solid var(--accent);padding:13px 14px;margin:14px 0;background:var(--white); }
+.legacy-notice strong { display:block;font-size:14px; }
+.legacy-notice p,.legacy-readonly small { color:var(--muted);font-size:13px;line-height:1.5;margin:6px 0 0;display:block; }
+.legacy-readonly { border-top:1px solid var(--line);padding-top:14px;margin-top:14px; }
+.legacy-readonly .button { width:100%; }

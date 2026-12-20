@@ -37,7 +37,7 @@ function render(){
   const item=pages.get(page);document.querySelector('#page-title').textContent=item.title;
   sessionBar.hidden=false;sessionBar.innerHTML=`<div class="session-identity"><span class="session-dot"></span><div><small>Signed in as</small><b>${e(actor.name)}</b><span class="session-role">${roleLabel(actor.role)}</span></div></div>${button('Switch cashier','switch-user','','secondary')}`;
   renderNav();content.innerHTML=item.render(state);
-  if(page==='settings')content.insertAdjacentHTML('afterbegin','<section class="panel license-settings"><div><strong>Sukli license</strong><p>View your trial, check an extension or activate lifetime access.</p></div><button class="button secondary" type="button" data-license-manage>Manage license</button></section>');
+  if(page==='settings')content.insertAdjacentHTML('afterbegin','<section class="panel license-settings"><div><strong>Sukli license</strong><p>View your trial, billing status, renewal or prepaid credit balance.</p></div><button class="button secondary" type="button" data-license-manage>Manage license</button></section>');
   content.setAttribute('aria-busy','false');
 }
 function navigateTo(target){if(isReadOnly()&&target==='orders')throw new Error('Activate a license to create new orders.');if(!allowedPages().includes(target))throw new Error('This page requires the owner account.');page=target;alert('');render();window.scrollTo({top:0,behavior:'instant'});}

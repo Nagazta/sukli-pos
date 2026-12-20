@@ -60,6 +60,18 @@ export async function verifyLicense(token,pin,identity) {
     fields=[...BASE_FIELDS,'license_id','store_id','device_id','activated_at'];
     if(![claims.license_id,claims.store_id,claims.device_id].every(v=>typeof v==='string'&&UUID.test(v)))throw invalid();
     iso(claims.activated_at);
+  } else if(claims.license_type==='managed'){
+    fields=[...BASE_FIELDS,'license_id','store_id','device_id','activated_at','plan_type','access','issued_at','paid_until','expires_at','credit_limit'];
+    if(![claims.license_id,claims.store_id,claims.device_id].every(v=>typeof v==='string'&&UUID.test(v))||!['lifetime','monthly','credits'].includes(claims.plan_type)||!['active','suspended','revoked','overdue'].includes(claims.access)||!Number.isSafeInteger(claims.credit_limit)||claims.credit_limit<0||claims.credit_limit>10000000||iso(claims.issued_at)<iso(claims.activated_at))throw invalid();
+    if(claims.plan_type==='lifetime'||claims.plan_type==='credits'){
+      if(claims.paid_until!==''||claims.expires_at!==''||claims.plan_type==='lifetime'&&claims.credit_limit!==0||claims.plan_type==='credits'&&claims.access==='active'&&claims.credit_limit===0)throw invalid();
+    }else if(claims.credit_limit!==0){throw invalid();
+    }else if(claims.paid_until===''&&claims.expires_at===''){
+      if(claims.access==='active')throw invalid();
+    }else{
+      const paid=iso(claims.paid_until),expires=iso(claims.expires_at);
+      if(expires<paid||expires-paid>14*DAY||(expires-paid)%DAY!==0||claims.access==='active'&&expires<=iso(claims.issued_at))throw invalid();
+    }
   } else throw invalid();
   if(Object.keys(claims).sort().join(',')!==fields.sort().join(','))throw invalid();
   return Object.freeze(claims);
@@ -68,6 +80,17 @@ export async function verifyLicense(token,pin,identity) {
 // can re-anchor the clock; moving time backwards cannot add trial days.
 export function trialStatus(claims,now,watermark,monotonicFloor=0) {
   if(claims.license_type==='lifetime')return {mode:'paid',remaining:null,effectiveNow:now};
+  if(claims.license_type==='managed'){
+    const floor=Math.max(Date.parse(claims.issued_at),Number.isFinite(watermark)?watermark:0,monotonicFloor),effectiveNow=Math.max(now,floor);
+    if(claims.access!=='active')return {mode:claims.access,remaining:null,effectiveNow};
+    if(claims.plan_type==='monthly'){
+      const remaining=Math.max(0,Math.ceil((Date.parse(claims.expires_at)-effectiveNow)/DAY));
+      if(!remaining)return {mode:'overdue',remaining:0,effectiveNow};
+      if(now+5*60000<floor)return {mode:'clock',remaining,effectiveNow};
+      return {mode:'paid',billingPhase:effectiveNow>=Date.parse(claims.paid_until)?'grace':'paid',remaining,effectiveNow};
+    }
+    return {mode:'paid',remaining:null,effectiveNow};
+  }
   const floor=Math.max(Date.parse(claims.issued_at),Number.isFinite(watermark)?watermark:0,monotonicFloor);
   const effectiveNow=Math.max(now,floor);
   const remaining=Math.max(0,Math.ceil((Date.parse(claims.expires_at)-effectiveNow)/DAY));
