@@ -1,3 +1,4 @@
+import {licenseSession} from './license-session.mjs';
 export const MAX_PRICE = 100_000_000; // centavos, up to PHP 1,000,000
 export const MAX_STOCK = 1_000_000;
 export const initialState = () => ({ version: 1, items: [], movements: [], sales: [], accounts: [], expenses: [] });
@@ -94,6 +95,8 @@ export async function readState() {
 }
 // All business changes occur inside one read/write transaction, preserving stock and sale consistency.
 export async function changeState(mutator) {
+  // All owner, cashier, stock, sale, expense and settings writes pass through this guard.
+  await licenseSession.ensureWritable();
   const db=await openDatabase();
   return new Promise((resolve,reject)=>{
     const tx=db.transaction('workspace','readwrite');const store=tx.objectStore('workspace');let state,result,error;

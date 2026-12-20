@@ -1,8 +1,8 @@
 /* Sukli POS app shell — version this cache whenever app files change. */
-const CACHE='sukli-pos-shell-v9';
-const APP_FILES=['./','./index.html','./styles.css','./app.mjs','./core.mjs','./accounts.mjs','./photos.mjs','./inventory.mjs','./checkout.mjs','./offers.mjs','./reports.mjs','./sale-voids.mjs','./expense-data.mjs','./expenses.mjs','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
+const CACHE='sukli-commercial-shell-95a82a694badd429da78';
+const APP_FILES=['./','./index.html','./styles.css','./entry.mjs','./license-ui.mjs','./license-config.mjs','./license-crypto.mjs','./license-storage.mjs','./license-session.mjs','./app.mjs','./core.mjs','./accounts.mjs','./photos.mjs','./inventory.mjs','./checkout.mjs','./offers.mjs','./reports.mjs','./sale-voids.mjs','./expense-data.mjs','./expenses.mjs','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(APP_FILES.map(path=>new Request(path,{cache:'reload'})))).then(()=>self.skipWaiting())));
-self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const key of await caches.keys())if(key.startsWith('sukli-pos-shell-')&&key!==CACHE)await caches.delete(key);await self.clients.claim();})()));
+self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const key of await caches.keys())if(key.startsWith('sukli-commercial-shell-')&&key!==CACHE)await caches.delete(key);await self.clients.claim();})()));
 self.addEventListener('fetch',event=>{
   if(event.request.method!=='GET'||new URL(event.request.url).origin!==self.location.origin||!event.request.url.startsWith(self.registration.scope))return;
   // Only cache known shell resources; IndexedDB data never enters a network request.

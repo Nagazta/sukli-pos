@@ -25,16 +25,22 @@ function clearPreview(){if(previewUrl){URL.revokeObjectURL(previewUrl);previewUr
 
 function register(name,title,icon,render){pages.set(name,{title,icon,render});}
 function registerAction(name,fn,permission='owner'){actions.set(name,{fn,permission});}
-const allowedPages=()=>actor?.role==='owner'?['dashboard','items','inventory','orders','sales','expenses','team','settings']:actor?['dashboard','orders','sales','expenses']:[];
+const isReadOnly=()=>!['trial','paid'].includes(document.body.dataset.licenseMode);
+const allowedPages=()=>{
+  const list=actor?.role==='owner'?['dashboard','items','inventory','orders','sales','expenses','team','settings']:actor?['dashboard','orders','sales','expenses']:[];
+  return isReadOnly()?list.filter(p=>p!=='orders'):list;
+};
 function renderNav(){nav.dataset.role=actor?.role||'';nav.dataset.currentPage=page;nav.innerHTML=allowedPages().filter(key=>pages.has(key)).map(key=>[key,pages.get(key)]).map(([key,p])=>`<button class="nav-button" type="button" data-action="navigate" data-page="${key}" aria-label="${e(p.title)}" ${page===key?'aria-current="page"':''}><span class="nav-icon" aria-hidden="true">${p.icon}</span><span class="nav-label">${e(p.title)}</span></button>`).join('');}
 function render(){
   if(!state||!actor)return;
-  if(!allowedPages().includes(page))page=actor.role==='owner'?'dashboard':'orders';
+  if(!allowedPages().includes(page))page=allowedPages()[0];
   const item=pages.get(page);document.querySelector('#page-title').textContent=item.title;
   sessionBar.hidden=false;sessionBar.innerHTML=`<div class="session-identity"><span class="session-dot"></span><div><small>Signed in as</small><b>${e(actor.name)}</b><span class="session-role">${roleLabel(actor.role)}</span></div></div>${button('Switch cashier','switch-user','','secondary')}`;
-  renderNav();content.innerHTML=item.render(state);content.setAttribute('aria-busy','false');
+  renderNav();content.innerHTML=item.render(state);
+  if(page==='settings')content.insertAdjacentHTML('afterbegin','<section class="panel license-settings"><div><strong>Sukli license</strong><p>View your trial, check an extension or activate lifetime access.</p></div><button class="button secondary" type="button" data-license-manage>Manage license</button></section>');
+  content.setAttribute('aria-busy','false');
 }
-function navigateTo(target){if(!allowedPages().includes(target))throw new Error('This page requires the owner account.');page=target;alert('');render();window.scrollTo({top:0,behavior:'instant'});}
+function navigateTo(target){if(isReadOnly()&&target==='orders')throw new Error('Activate a license to create new orders.');if(!allowedPages().includes(target))throw new Error('This page requires the owner account.');page=target;alert('');render();window.scrollTo({top:0,behavior:'instant'});}
 async function mutate(fn,success,permission='owner'){
   if(saving)throw new Error('Please wait for the current save.');
   if(!actor)throw new Error('Sign in before saving changes.');
@@ -48,7 +54,7 @@ function resetSession(){
   for(const reset of sessionResets)reset();
 }
 function enterWorkspace(account){
-  actor=publicAccount(account);failures=0;lockUntil=0;resetSession();page=actor.role==='owner'?'dashboard':'orders';
+  actor=publicAccount(account);failures=0;lockUntil=0;resetSession();page=actor.role==='owner'||isReadOnly()?'dashboard':'orders';
   authScreen.hidden=true;authPanel.replaceChildren();workspace.hidden=false;render();alert('Signed in as '+actor.name+'.');
   window.scrollTo({top:0,behavior:'instant'});
 }
@@ -117,7 +123,9 @@ registerAction('switch-user',()=>{
   if(cartChecks.some(check=>check()))openDialog('Switch cashier?', '<p>The unfinished order will be cleared when you switch accounts. Completed sales remain saved.</p>','Switch cashier',signOut);
   else return signOut();
 },'any');
-document.addEventListener('click',async event=>{const b=event.target.closest('button[data-action]');if(!b||b.disabled||busy||saving||(!state&&b.dataset.action!=='dismiss-notice'))return;const action=actions.get(b.dataset.action);if(!actor||!action)return;if(action.permission==='owner'&&actor.role!=='owner'){alert('This action requires the owner account.',true);return;}try{await action.fn(b);}catch(error){alert(error.message||'Something went wrong.',true);}});
+const readonlyActions=new Set(['navigate','dismiss-notice','close-dialog','switch-user','filter-items','backup-data','view-cashier-sales','view-cashier-expenses','clear-expense-filters','export-expenses','view-expense','view-sale','next-sales-page','previous-sales-page','clear-sales-filter','export-sales','export-detail']);
+window.addEventListener('sukli-license-changed',()=>{if(actor)render();});
+document.addEventListener('click',async event=>{const b=event.target.closest('button[data-action]');if(!b||b.disabled||busy||saving||(!state&&b.dataset.action!=='dismiss-notice'))return;const action=actions.get(b.dataset.action);if(!actor||!action)return;if(isReadOnly()&&!readonlyActions.has(b.dataset.action)){alert('Your trial has ended or your license needs verification. Manage your license to save changes.',true);return;}if(action.permission==='owner'&&actor.role!=='owner'){alert('This action requires the owner account.',true);return;}try{await action.fn(b);}catch(error){alert(error.message||'Something went wrong.',true);}});
 content.addEventListener('input',event=>{if(event.target.id==='item-search'){search=event.target.value;const cursor=event.target.selectionStart;render();const input=document.querySelector('#item-search');input.focus();try{input.setSelectionRange(cursor,cursor);}catch{}}});
 form.addEventListener('invalid',event=>{document.querySelector('#form-error').textContent=event.target.validationMessage||'Check the highlighted field.';},true);
 form.addEventListener('input',()=>{document.querySelector('#form-error').textContent='';});
@@ -143,12 +151,3 @@ renderNav();
 document.querySelector('#today').textContent=new Date().toLocaleDateString('en-PH',{weekday:'short',month:'short',day:'numeric'});
 try{state=await readState();renderAuth();}catch(error){alert('Unable to open the workspace: '+error.message,true);content.innerHTML=empty('Local storage unavailable','Allow storage access in your browser, then reload the page.');content.setAttribute('aria-busy','false');}
 
-const connection=document.querySelector('#connection');let offlineReady=false;
-function updateConnection(){const label=!navigator.onLine?'Offline · local data':offlineReady?'Offline ready':'Local workspace';connection.textContent=label;document.querySelector('#auth-connection').textContent=label;}
-window.addEventListener('online',updateConnection);window.addEventListener('offline',updateConnection);
-if('serviceWorker' in navigator&&window.isSecureContext){
-  let hadController=!!navigator.serviceWorker.controller;
-  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadController)alert('A new version is ready. Refresh when you finish your current order.');hadController=true;});
-  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(()=>navigator.serviceWorker.ready).then(()=>{offlineReady=true;updateConnection();}).catch(()=>{connection.textContent='Offline setup unavailable';document.querySelector('#auth-connection').textContent='Offline setup unavailable';});
-}else{connection.textContent='Local data · HTTPS needed for install';document.querySelector('#auth-connection').textContent='Local data · HTTPS needed for install';}
-updateConnection();
