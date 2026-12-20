@@ -2,6 +2,7 @@ import {installReports} from './reports.mjs';
 import {installExpenses} from './expenses.mjs';
 import {installOffers} from './offers.mjs';
 import {installCheckout} from './checkout.mjs';
+import {installReceipts,receiptSettingsPanel} from './receipts.mjs';
 import {installInventory,adjustStock} from './inventory.mjs';
 import { currency, escapeHTML as e, readState, changeState, saveItem, setArchived, getItem, dateText, localDay, tracksStock, productImage, integer, MAX_STOCK } from './core.mjs';
 import {preparePhoto,validatePhotoFile} from './photos.mjs';
@@ -37,7 +38,7 @@ function render(){
   const item=pages.get(page);document.querySelector('#page-title').textContent=item.title;
   sessionBar.hidden=false;sessionBar.innerHTML=`<div class="session-identity"><span class="session-dot"></span><div><small>Signed in as</small><b>${e(actor.name)}</b><span class="session-role">${roleLabel(actor.role)}</span></div></div>${button('Switch cashier','switch-user','','secondary')}`;
   renderNav();content.innerHTML=item.render(state);
-  if(page==='settings')content.insertAdjacentHTML('afterbegin','<section class="panel license-settings"><div><strong>Sukli license</strong><p>View your trial, billing status, renewal or prepaid credit balance.</p></div><button class="button secondary" type="button" data-license-manage>Manage license</button></section>');
+  if(page==='settings')content.insertAdjacentHTML('afterbegin',receiptSettingsPanel(state,button)+'<section class="panel license-settings"><div><strong>Sukli license</strong><p>View your trial, billing status, renewal or prepaid credit balance.</p></div><button class="button secondary" type="button" data-license-manage>Manage license</button></section>');
   content.setAttribute('aria-busy','false');
 }
 function navigateTo(target){if(isReadOnly()&&target==='orders')throw new Error('Activate a license to create new orders.');if(!allowedPages().includes(target))throw new Error('This page requires the owner account.');page=target;alert('');render();window.scrollTo({top:0,behavior:'instant'});}
@@ -123,7 +124,7 @@ registerAction('switch-user',()=>{
   if(cartChecks.some(check=>check()))openDialog('Switch cashier?', '<p>The unfinished order will be cleared when you switch accounts. Completed sales remain saved.</p>','Switch cashier',signOut);
   else return signOut();
 },'any');
-const readonlyActions=new Set(['navigate','dismiss-notice','close-dialog','switch-user','filter-items','backup-data','view-cashier-sales','view-cashier-expenses','clear-expense-filters','export-expenses','view-expense','view-sale','next-sales-page','previous-sales-page','clear-sales-filter','export-sales','export-detail']);
+const readonlyActions=new Set(['navigate','dismiss-notice','close-dialog','switch-user','filter-items','backup-data','view-cashier-sales','view-cashier-expenses','clear-expense-filters','export-expenses','view-expense','view-sale','view-receipt','next-sales-page','previous-sales-page','clear-sales-filter','export-sales','export-detail']);
 window.addEventListener('sukli-license-changed',()=>{if(actor)render();});
 document.addEventListener('click',async event=>{const b=event.target.closest('button[data-action]');if(!b||b.disabled||busy||saving||(!state&&b.dataset.action!=='dismiss-notice'))return;const action=actions.get(b.dataset.action);if(!actor||!action)return;if(isReadOnly()&&!readonlyActions.has(b.dataset.action)){alert('Your trial has ended or your license needs verification. Manage your license to save changes.',true);return;}if(action.permission==='owner'&&actor.role!=='owner'){alert('This action requires the owner account.',true);return;}try{await action.fn(b);}catch(error){alert(error.message||'Something went wrong.',true);}});
 content.addEventListener('input',event=>{if(event.target.id==='item-search'){search=event.target.value;const cursor=event.target.selectionStart;render();const input=document.querySelector('#item-search');input.focus();try{input.setSelectionRange(cursor,cursor);}catch{}}});
@@ -135,13 +136,14 @@ form.addEventListener('submit',async event=>{
   const controls=[...form.querySelectorAll('button,input,select,textarea')].map(el=>[el,el.disabled]);
   busy=true;for(const [el] of controls)el.disabled=true;submit.innerHTML='<span class="spinner" aria-hidden="true"></span> Saving…';form.setAttribute('aria-busy','true');
   document.querySelector('#form-error').textContent='';
-  try{await dialogHandler(data);dialog.close();dialogHandler=null;clearPreview();}
+  try{const after=await dialogHandler(data);dialog.close();dialogHandler=null;clearPreview();if(typeof after==='function')try{after();}catch(error){alert('Sale saved. Open its receipt in Sales history. '+error.message,true);}}
   catch(error){document.querySelector('#form-error').textContent=error.message||'Unable to save.';}
   finally{busy=false;progress('');form.setAttribute('aria-busy','false');submit.textContent=label;for(const [el,disabled] of controls)el.disabled=disabled;}
 });
 dialog.addEventListener('cancel',event=>{if(busy||saving)event.preventDefault();else{dialogHandler=null;clearPreview();}});
 const context={register,registerAction,button,field,empty,heading,e,currency,dateText,localDay,mutate,openDialog,alert,render,getState:()=>state,getActor:()=>actor,navigateTo,onSessionReset:fn=>sessionResets.push(fn),onCartCheck:fn=>cartChecks.push(fn)};
 installInventory(context);
+context.openReceipt=installReceipts(context);
 installCheckout(context);
 installReports(context);
 installExpenses(context);
