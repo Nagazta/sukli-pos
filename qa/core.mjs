@@ -73,7 +73,7 @@ export function dateText(iso) { return new Date(iso).toLocaleString('en-PH',{dat
 export function escapeHTML(value) {
   return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
-export const DB_NAME='sukli-pos-qa-v1'+(['lifetime','monthly','credits'].includes(new URLSearchParams(globalThis.location?.search||'').get('qa-case'))?'-'+new URLSearchParams(globalThis.location?.search||'').get('qa-case'):'');
+export const DB_NAME='sukli-pos-qa-v1'+(['lifetime','monthly','credits','receipts'].includes(new URLSearchParams(globalThis.location?.search||'').get('qa-case'))?'-'+new URLSearchParams(globalThis.location?.search||'').get('qa-case'):'');
 let dbPromise;
 export function openDatabase() {
   if (!dbPromise) dbPromise=new Promise((resolve,reject)=>{

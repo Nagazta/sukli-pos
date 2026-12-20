@@ -40,6 +40,15 @@
 </div>
 <dialog id="dialog"><form id="dialog-form"><div class="dialog-head"><h2 id="dialog-title"></h2><button type="button" class="icon-button" data-action="close-dialog" aria-label="Close dialog">×</button></div><div id="dialog-fields"></div><p class="form-error" id="form-error" role="alert"></p><div class="dialog-actions"><button type="button" class="button secondary" data-action="close-dialog">Cancel</button><button type="submit" class="button primary" id="dialog-submit">Save</button></div></form></dialog>
 <dialog id="license-dialog" class="license-dialog" aria-label="Manage Sukli license"><div class="dialog-head"><h2>License</h2><button type="button" class="icon-button" data-license-close aria-label="Close license dialog">×</button></div><section id="license-dialog-panel"></section></dialog>
+<dialog id="receipt-dialog" class="receipt-dialog" aria-labelledby="receipt-title">
+  <div class="dialog-head"><h2 id="receipt-title">Receipt</h2><button type="button" class="icon-button" id="receipt-close" aria-label="Close receipt">×</button></div>
+  <div class="receipt-preview-area"><div id="receipt-preview" data-paper="80"></div></div>
+  <div class="receipt-print-options"><label for="receipt-width">Paper width</label><select class="field" id="receipt-width"><option value="58">58 mm</option><option value="80">80 mm</option></select></div>
+  <p class="subtle">Pair a compatible printer with your device first. Printing uses your browser’s print dialog.</p>
+  <p id="receipt-message" class="subtle" role="status" aria-live="polite"></p>
+  <div class="dialog-actions"><button class="button secondary" id="receipt-done" type="button">Done</button><button class="button primary" id="receipt-print-button" type="button">Print receipt</button></div>
+</dialog>
+<div id="receipt-print" aria-hidden="true"></div>
 <script type="module" src="./entry.mjs"></script>
 </body>
 </html>
